@@ -1,0 +1,2440 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover">
+<title>Container Fresh Food Management | Makro</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@300;400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+
+<!-- ═══ Firebase (compat SDK) ═══ -->
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-database-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.13.0/firebase-auth-compat.js"></script>
+
+<!-- ═══ SheetJS (Excel export) ═══ -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<!-- ═══ แยกฐานข้อมูลออกจากไฟล์หลัก (ต้องโหลดไฟล์เหล่านี้คู่กับ index.html เสมอ) ═══ -->
+<script src="stores-data.js"></script>
+<script src="product-data.js"></script>
+
+<style>
+:root {
+  --red: #D32F2F;
+  --red-dark: #B71C1C;
+  --red-light: #FFEBEE;
+  --red-mid: #EF9A9A;
+  --orange: #E65100;
+  --amber: #FF8F00;
+  --green: #2E7D32;
+  --green-light: #E8F5E9;
+  --blue: #1565C0;
+  --blue-light: #E3F2FD;
+  --purple: #6A1B9A;
+  --purple-light: #F3E5F5;
+  --ink: #1A1A2E;
+  --ink-60: #5A5A72;
+  --ink-30: #B0B0C0;
+  --surface: #FAFAFA;
+  --white: #FFFFFF;
+  --border: #E0E0E0;
+  --shadow-sm: 0 1px 3px rgba(0,0,0,.08);
+  --shadow-md: 0 4px 16px rgba(0,0,0,.12);
+  --shadow-lg: 0 8px 32px rgba(0,0,0,.16);
+  --r: 8px;
+  --r-sm: 4px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { font-size: 14px; -webkit-text-size-adjust: 100%; }
+body { font-family: 'IBM Plex Sans Thai', sans-serif; background: #F0F2F5; color: var(--ink); min-height: 100vh; min-height: 100dvh; }
+input, select, button, textarea { font-family: inherit; }
+
+/* ─── CONNECTION STATUS ─── */
+#connStatus {
+  position: fixed; top: 8px; right: 8px; z-index: 10000;
+  font-size: 11px; font-weight: 600; padding: 4px 10px; border-radius: 20px;
+  display: flex; align-items: center; gap: 6px; box-shadow: var(--shadow-sm);
+  transition: all .3s;
+}
+#connStatus .dot { width: 7px; height: 7px; border-radius: 50%; }
+#connStatus.online { background: var(--green-light); color: var(--green); }
+#connStatus.online .dot { background: var(--green); }
+#connStatus.offline { background: var(--red-light); color: var(--red); }
+#connStatus.offline .dot { background: var(--red); animation: blink 1s infinite; }
+#connStatus.connecting { background: #FFF3E0; color: var(--amber); }
+#connStatus.connecting .dot { background: var(--amber); animation: blink 1s infinite; }
+@keyframes blink { 50% { opacity: .3; } }
+
+/* ─── LOGIN ─── */
+#loginScreen {
+  position: fixed; inset: 0; background: linear-gradient(135deg, #1A1A2E 0%, #D32F2F 100%);
+  display: flex; align-items: center; justify-content: center; z-index: 9999;
+  padding: 16px; overflow-y: auto;
+}
+.login-box {
+  background: var(--white); border-radius: 16px; padding: 36px 40px;
+  width: 380px; max-width: 100%; box-shadow: var(--shadow-lg);
+  display: flex; flex-direction: column; gap: 18px;
+  max-height: 96vh; overflow-y: auto;
+}
+.login-logo { text-align: center; margin-bottom: 4px; }
+.login-logo .brand { font-size: 22px; font-weight: 700; color: var(--red); letter-spacing: 1px; }
+.login-logo .sub { font-size: 12px; color: var(--ink-60); margin-top: 4px; }
+.login-box h2 { font-size: 18px; font-weight: 600; color: var(--ink); text-align: center; }
+.login-field label { font-size: 12px; font-weight: 600; color: var(--ink-60); margin-bottom: 6px; display: block; text-transform: uppercase; letter-spacing: .5px; }
+.login-field input {
+  width: 100%; padding: 12px 14px; border: 1.5px solid var(--border);
+  border-radius: var(--r-sm); font-family: inherit; font-size: 16px;
+  transition: border-color .2s;
+}
+.login-field input:focus { outline: none; border-color: var(--red); }
+.btn-login {
+  background: var(--red); color: #fff; border: none; padding: 13px;
+  border-radius: var(--r); font-family: inherit; font-size: 15px; font-weight: 600;
+  cursor: pointer; transition: background .2s;
+}
+.btn-login:hover { background: var(--red-dark); }
+.btn-login:disabled { opacity: .6; cursor: not-allowed; }
+.login-error { color: var(--red); font-size: 13px; text-align: center; display: none; }
+.login-hint { font-size: 11px; color: var(--ink-60); text-align: center; line-height: 1.6; background: #F8F8F8; border-radius: var(--r-sm); padding: 8px; }
+
+/* ─── SHELL ─── */
+#appShell { display: none; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
+header {
+  background: var(--white); border-bottom: 1px solid var(--border);
+  padding: 0 16px; height: 56px; display: flex; align-items: center;
+  gap: 12px; position: sticky; top: 0; z-index: 100; box-shadow: var(--shadow-sm);
+  flex-wrap: nowrap;
+}
+.hdr-brand { font-size: 16px; font-weight: 700; color: var(--red); letter-spacing: .5px; white-space: nowrap; }
+.hdr-brand span { color: var(--ink-60); font-weight: 400; font-size: 13px; }
+.hdr-spacer { flex: 1; }
+.hdr-user { font-size: 12px; color: var(--ink-60); text-align: right; line-height: 1.4; white-space: nowrap; }
+.hdr-user strong { color: var(--ink); }
+.hdr-store-badge { display: inline-block; padding: 1px 8px; border-radius: 20px; background: var(--blue-light); color: var(--blue); font-size: 10px; font-weight: 700; margin-left: 4px; }
+.hdr-role-badge { display: inline-block; padding: 1px 8px; border-radius: 20px; font-size: 10px; font-weight: 700; margin-left: 4px; }
+.hdr-role-badge.admin { background: var(--purple-light); color: var(--purple); }
+.hdr-role-badge.area { background: #FFF3E0; color: var(--amber); }
+.hdr-role-badge.store { background: var(--green-light); color: var(--green); }
+.btn-logout {
+  padding: 6px 14px; border: 1.5px solid var(--border); border-radius: var(--r-sm);
+  background: none; font-family: inherit; font-size: 13px; cursor: pointer;
+  transition: all .2s; color: var(--ink-60); white-space: nowrap;
+}
+.btn-logout:hover { border-color: var(--red); color: var(--red); }
+
+/* ─── TABS ─── */
+.tabs {
+  background: var(--white); border-bottom: 1px solid var(--border);
+  padding: 0 16px; display: flex; gap: 0; overflow-x: auto;
+  -webkit-overflow-scrolling: touch; scrollbar-width: thin;
+}
+.tab-btn {
+  padding: 14px 16px; border: none; background: none; font-family: inherit;
+  font-size: 13px; font-weight: 500; color: var(--ink-60); cursor: pointer;
+  border-bottom: 2.5px solid transparent; white-space: nowrap;
+  transition: all .2s; flex-shrink: 0;
+}
+.tab-btn:hover { color: var(--ink); }
+.tab-btn.active { color: var(--red); border-bottom-color: var(--red); font-weight: 600; }
+
+/* ─── MAIN ─── */
+.main { padding: 16px; flex: 1; max-width: 1400px; margin: 0 auto; width: 100%; }
+.tab-panel { display: none; }
+.tab-panel.active { display: block; }
+
+/* ─── CARDS ─── */
+.card {
+  background: var(--white); border-radius: var(--r); box-shadow: var(--shadow-sm);
+  border: 1px solid var(--border); overflow: hidden;
+}
+.card-header {
+  padding: 14px 18px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.card-title { font-size: 14px; font-weight: 600; color: var(--ink); }
+.card-body { padding: 18px; }
+
+/* ─── FORM CONTROLS ─── */
+.form-row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+.form-group { display: flex; flex-direction: column; gap: 5px; }
+.form-group label { font-size: 11px; font-weight: 600; color: var(--ink-60); text-transform: uppercase; letter-spacing: .4px; }
+.form-group select, .form-group input {
+  padding: 9px 12px; border: 1.5px solid var(--border); border-radius: var(--r-sm);
+  font-family: inherit; font-size: 15px; background: var(--white);
+  transition: border-color .2s; min-width: 0;
+}
+.form-group select:focus, .form-group input:focus { outline: none; border-color: var(--red); }
+.form-group select:disabled, .form-group input:disabled { background: #F5F5F5; color: var(--ink-60); }
+.form-group input[readonly] { background: #F8F8F8; }
+
+/* ─── BUTTONS ─── */
+.btn {
+  padding: 9px 18px; border-radius: var(--r-sm); border: none;
+  font-family: inherit; font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: all .2s; display: inline-flex; align-items: center; gap: 6px;
+  touch-action: manipulation;
+}
+.btn-primary { background: var(--red); color: #fff; }
+.btn-primary:hover { background: var(--red-dark); }
+.btn-success { background: var(--green); color: #fff; }
+.btn-success:hover { background: #1B5E20; }
+.btn-warning { background: var(--amber); color: #fff; }
+.btn-warning:hover { background: #E65100; }
+.btn-info { background: var(--blue); color: #fff; }
+.btn-info:hover { background: #0D47A1; }
+.btn-purple { background: var(--purple); color: #fff; }
+.btn-purple:hover { background: #4A148C; }
+.btn-ghost { background: none; border: 1.5px solid var(--border); color: var(--ink-60); }
+.btn-ghost:hover { border-color: var(--red); color: var(--red); }
+.btn-danger { background: var(--red-light); color: var(--red); border: 1px solid var(--red-mid); }
+.btn-danger:hover { background: var(--red); color: #fff; }
+.btn-sm { padding: 6px 12px; font-size: 12px; }
+.btn:disabled { opacity: .5; cursor: not-allowed; }
+
+/* ─── TABLE ─── */
+.tbl-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+table th {
+  background: #F5F5F5; padding: 9px 10px; text-align: left;
+  font-size: 11px; font-weight: 700; color: var(--ink-60); text-transform: uppercase;
+  letter-spacing: .4px; white-space: nowrap; border-bottom: 1px solid var(--border);
+}
+table td { padding: 8px 10px; border-bottom: 1px solid #F0F0F0; vertical-align: middle; }
+table tr:hover td { background: #FFF8F8; }
+table td .badge {
+  display: inline-block; padding: 2px 8px; border-radius: 20px;
+  font-size: 11px; font-weight: 600; letter-spacing: .3px;
+}
+.badge-in { background: var(--green-light); color: var(--green); }
+.badge-out { background: var(--red-light); color: var(--red); }
+.badge-adjust { background: var(--blue-light); color: var(--blue); }
+
+/* ─── DASHBOARD STATS ─── */
+.stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin-bottom: 20px; }
+.stat-card {
+  background: var(--white); border-radius: var(--r); padding: 16px 18px;
+  border: 1px solid var(--border); box-shadow: var(--shadow-sm);
+  border-left: 4px solid var(--red);
+}
+.stat-card.green { border-left-color: var(--green); }
+.stat-card.blue { border-left-color: var(--blue); }
+.stat-card.orange { border-left-color: var(--orange); }
+.stat-card.purple { border-left-color: var(--purple); }
+.stat-label { font-size: 11px; font-weight: 600; color: var(--ink-60); text-transform: uppercase; letter-spacing: .4px; margin-bottom: 6px; }
+.stat-val { font-size: 22px; font-weight: 700; color: var(--ink); font-family: 'IBM Plex Mono', monospace; }
+.stat-sub { font-size: 11px; color: var(--ink-60); margin-top: 3px; }
+
+/* ─── GRID LAYOUTS ─── */
+.grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+@media (max-width: 900px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+
+/* ─── CHART BAR ─── */
+.bar-chart { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
+.bar-row { display: flex; align-items: center; gap: 10px; }
+.bar-label { width: 90px; font-size: 12px; color: var(--ink-60); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bar-track { flex: 1; height: 20px; background: #F0F0F0; border-radius: 10px; overflow: hidden; }
+.bar-fill { height: 100%; border-radius: 10px; background: var(--red); transition: width .5s; }
+.bar-fill.green { background: var(--green); }
+.bar-fill.blue { background: var(--blue); }
+.bar-val { width: 130px; font-size: 12px; font-family: 'IBM Plex Mono', monospace; color: var(--ink); text-align: right; flex-shrink: 0; }
+.bar-pct { color: var(--ink-60); font-weight: 600; }
+
+/* ─── MOVEMENT LINE CHART ─── */
+.mov-legend { display: flex; gap: 18px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+.mov-legend-item { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--ink-60); font-weight: 600; }
+.mov-legend-dot { width: 10px; height: 10px; border-radius: 50%; flex-shrink: 0; }
+.mov-legend-dot.in { background: var(--green); }
+.mov-legend-dot.out { background: var(--red); }
+.mov-summary { display: flex; gap: 22px; margin-bottom: 14px; flex-wrap: wrap; }
+.mov-summary-item { font-size: 12px; color: var(--ink-60); }
+.mov-summary-item strong { font-size: 15px; font-family: 'IBM Plex Mono', monospace; display: block; margin-top: 2px; }
+.mov-summary-item.in strong { color: var(--green); }
+.mov-summary-item.out strong { color: var(--red); }
+.mov-svg-wrap { width: 100%; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.mov-svg-wrap svg { display: block; min-width: 100%; }
+.mov-pt { cursor: pointer; }
+.mov-pt:hover { r: 5; }
+.mov-axis-label { font-size: 10px; fill: var(--ink-60); font-family: 'IBM Plex Sans Thai', sans-serif; }
+.mov-grid-line { stroke: #EFEFEF; stroke-width: 1; }
+
+/* ─── MODAL ─── */
+.modal-overlay {
+  position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 1000;
+  display: flex; align-items: center; justify-content: center; padding: 16px;
+}
+.modal-box {
+  background: var(--white); border-radius: var(--r); padding: 22px;
+  width: 520px; max-width: 100%; box-shadow: var(--shadow-lg);
+  max-height: 90vh; overflow-y: auto;
+}
+.modal-box.wide { width: 760px; }
+.modal-box h3 { font-size: 16px; font-weight: 700; margin-bottom: 16px; color: var(--ink); }
+.modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 20px; }
+
+/* ─── AUTOCOMPLETE ─── */
+.autocomplete-wrap { position: relative; }
+.autocomplete-list {
+  position: absolute; top: 100%; left: 0; right: 0; background: var(--white);
+  border: 1.5px solid var(--border); border-top: none; border-radius: 0 0 var(--r-sm) var(--r-sm);
+  max-height: 200px; overflow-y: auto; z-index: 200; box-shadow: var(--shadow-md);
+  display: none;
+}
+.autocomplete-list.open { display: block; }
+.autocomplete-item {
+  padding: 9px 12px; cursor: pointer; font-size: 13px;
+  border-bottom: 1px solid #F5F5F5;
+}
+.autocomplete-item:hover, .autocomplete-item.selected { background: var(--red-light); color: var(--red); }
+.autocomplete-item .item-no { font-family: 'IBM Plex Mono', monospace; font-size: 12px; color: var(--ink-60); }
+
+/* ─── PRINT (เฉพาะกรอบที่เลือก เท่านั้น) ─── */
+@media print {
+  @page { size: A4; margin: 10mm; }
+  html, body { background: white !important; font-size: 12px; }
+  body * { visibility: hidden; }
+  #printArea, #printArea * { visibility: visible; }
+  #printArea {
+    position: absolute; left: 0; top: 0; width: 100%;
+    display: block !important;
+  }
+  #connStatus, header, .tabs, .no-print, .btn { display: none !important; }
+  .card { box-shadow: none; border: 1px solid #ccc; break-inside: avoid; }
+  table th { background: #f0f0f0 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .print-title { font-size: 16px; font-weight: 700; margin-bottom: 12px; }
+}
+#printArea { display: none; }
+
+/* ─── MISC ─── */
+.empty-state { text-align: center; padding: 40px; color: var(--ink-60); }
+.empty-state .icon { font-size: 40px; margin-bottom: 10px; }
+.pill { display: inline-block; padding: 2px 10px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+.pill-red { background: var(--red-light); color: var(--red); }
+.pill-green { background: var(--green-light); color: var(--green); }
+.pill-blue { background: var(--blue-light); color: var(--blue); }
+.pill-purple { background: var(--purple-light); color: var(--purple); }
+.pill-gray { background: #F0F0F0; color: var(--ink-60); }
+.mono { font-family: 'IBM Plex Mono', monospace; }
+.text-right { text-align: right; }
+.text-center { text-align: center; }
+.mt-12 { margin-top: 12px; }
+.mb-12 { margin-bottom: 12px; }
+.flex { display: flex; }
+.gap-8 { gap: 8px; }
+.gap-12 { gap: 12px; }
+.align-center { align-items: center; }
+.justify-between { justify-content: space-between; }
+.w-full { width: 100%; }
+.warn-box { background: #FFF8E1; border: 1px solid #FFE082; border-radius: var(--r-sm); padding: 10px 14px; font-size: 13px; color: #5D4037; }
+.info-box { background: var(--blue-light); border: 1px solid #90CAF9; border-radius: var(--r-sm); padding: 10px 14px; font-size: 13px; color: var(--blue); }
+.lock-box { background: #F3E5F5; border: 1px solid #CE93D8; border-radius: var(--r-sm); padding: 10px 14px; font-size: 13px; color: var(--purple); }
+.qty-remain { font-size: 13px; font-family: 'IBM Plex Mono', monospace; font-weight: 700; }
+.qty-remain.low { color: var(--orange); }
+.qty-remain.zero { color: var(--red); }
+.toast-wrap { position: fixed; bottom: 16px; right: 16px; z-index: 10001; display: flex; flex-direction: column; gap: 8px; max-width: calc(100vw - 32px); }
+.toast { background: var(--ink); color: #fff; padding: 12px 18px; border-radius: var(--r-sm); font-size: 13px; box-shadow: var(--shadow-md); animation: toastIn .25s ease; }
+.toast.success { background: var(--green); }
+.toast.error { background: var(--red); }
+.toast.warn { background: var(--amber); }
+@keyframes toastIn { from { transform: translateY(10px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+/* ─── RESPONSIVE: MOBILE & TABLET ─── */
+@media (max-width: 768px) {
+  html { font-size: 15px; }
+  .main { padding: 10px; }
+  header { padding: 0 10px; height: auto; min-height: 52px; flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
+  .hdr-user { font-size: 11px; }
+  .tabs { padding: 0 8px; }
+  .tab-btn { padding: 12px 12px; font-size: 12.5px; }
+  .form-row { gap: 10px; }
+  .form-group { flex: 1 1 100%; min-width: 0 !important; }
+  .form-group.fg-half { flex: 1 1 calc(50% - 5px); }
+  .card-body { padding: 14px; }
+  .stat-grid { grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .stat-val { font-size: 18px; }
+  .modal-box { padding: 16px; width: 100%; }
+  table { font-size: 12px; }
+  table th, table td { padding: 7px 6px; }
+  .btn { padding: 10px 16px; font-size: 13px; }
+  .login-box { padding: 28px 22px; }
+  .card-header { flex-direction: column; align-items: stretch; }
+  #movementDateControls { margin-left: 0 !important; width: 100%; }
+  #movementDateControls .form-group { flex: 1 1 calc(50% - 5px); min-width: 110px !important; }
+  .mov-summary { gap: 14px; }
+}
+@media (max-width: 480px) {
+  .stat-grid { grid-template-columns: repeat(2, 1fr); }
+  .bar-label { width: 64px; font-size: 11px; }
+  .bar-val { width: 110px; font-size: 10.5px; }
+}
+</style>
+</head>
+<body>
+<div id="connStatus" class="connecting"><span class="dot"></span><span id="connStatusText">กำลังเชื่อมต่อ...</span></div>
+
+<!-- ═══════════════════ LOGIN ═══════════════════ -->
+<div id="loginScreen">
+  <div class="login-box">
+    <div class="login-logo">
+      <div class="brand">MAKRO</div>
+      <div class="sub">Container Fresh Food Management System</div>
+    </div>
+    <h2>เข้าสู่ระบบ</h2>
+    <div class="login-field">
+      <label>Username</label>
+      <input type="text" id="loginUser" placeholder="เช่น store001 / area01 / admin" autocomplete="username" autocapitalize="off">
+    </div>
+    <div class="login-field">
+      <label>Password</label>
+      <input type="password" id="loginPass" placeholder="Password" autocomplete="current-password">
+    </div>
+    <p class="login-error" id="loginError">Username หรือ Password ไม่ถูกต้อง</p>
+    <button class="btn-login" id="btnDoLogin" onclick="doLogin()">เข้าสู่ระบบ</button>
+    <div class="login-hint">
+      User สาขา: <strong>store + รหัสสาขา 3 หลัก</strong> เช่น store001<br>
+      User เขต (Area): <strong>area01 – area12</strong> (ดูได้ทุกสาขา แก้ไขไม่ได้)<br>
+      ผู้ดูแลระบบ: <strong>admin</strong>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ APP SHELL ═══════════════════ -->
+<div id="appShell">
+  <header>
+    <div class="hdr-brand">MAKRO <span>Container Management</span></div>
+    <div class="hdr-spacer"></div>
+    <div class="hdr-user">
+      ผู้ใช้: <strong id="hdrUsername">-</strong>
+      <span class="hdr-role-badge" id="hdrRoleBadge">-</span>
+      <span class="hdr-store-badge" id="hdrStoreBadge" style="display:none">-</span>
+      <br id="hdrBr">
+      <span id="hdrFullName" style="font-size:11px"></span>
+    </div>
+    <button class="btn-logout" onclick="doLogout()">ออกจากระบบ</button>
+  </header>
+
+  <div class="tabs" id="tabsBar">
+    <button class="tab-btn active" data-tab="dash" onclick="switchTab('dash')">📊 Dashboard</button>
+    <button class="tab-btn" data-tab="entry" onclick="switchTab('entry')">📦 บันทึกสินค้า</button>
+    <button class="tab-btn" data-tab="newitem" onclick="switchTab('newitem')">🆕 เพิ่มสินค้าใหม่</button>
+    <button class="tab-btn" data-tab="search" onclick="switchTab('search')">🔍 ค้นหาสินค้า</button>
+    <button class="tab-btn" data-tab="print" onclick="switchTab('print')">🖨️ พิมพ์รายงาน</button>
+    <button class="tab-btn" data-tab="log" onclick="switchTab('log')">📋 Log การเคลื่อนไหว</button>
+    <button class="tab-btn" data-tab="users" id="tabBtnUsers" onclick="switchTab('users')" style="display:none">👤 จัดการผู้ใช้งาน</button>
+  </div>
+
+  <div class="main">
+
+    <!-- ══ TAB: DASHBOARD ══ -->
+    <div id="tabDash" class="tab-panel active">
+      <div class="card mb-12" id="dashFilterCard">
+        <div class="card-body">
+          <div class="form-row">
+            <div class="form-group" id="dashAreaFilterGroup" style="display:none">
+              <label>เขต (Area)</label>
+              <select id="dashAreaFilter" onchange="onDashAreaFilterChange()">
+                <option value="">— ทุกเขต —</option>
+              </select>
+            </div>
+            <div class="form-group" id="dashStoreFilterGroup" style="display:none">
+              <label>สาขา (Store)</label>
+              <select id="dashStoreFilter" onchange="renderDashboard()">
+                <option value="">— ทุกสาขา —</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="stat-grid" id="summaryCards"></div>
+
+      <div class="card mb-12">
+        <div class="card-header">
+          <div class="card-title">📈 Movement รายวัน — มูลค่านำเข้า (IN) vs เบิกออก (OUT)</div>
+          <div style="margin-left:auto" class="form-row" id="movementDateControls">
+            <div class="form-group">
+              <label>จากวันที่</label>
+              <input type="date" id="movFrom" onchange="onMovementDateChange()">
+            </div>
+            <div class="form-group">
+              <label>ถึงวันที่</label>
+              <input type="date" id="movTo" onchange="onMovementDateChange()">
+            </div>
+            <div class="form-group" style="align-self:flex-end">
+              <button class="btn btn-ghost btn-sm" onclick="resetMovementToCurrentMonth()">เดือนนี้</button>
+            </div>
+          </div>
+        </div>
+        <div class="card-body">
+          <div id="movementChartWrap"></div>
+        </div>
+      </div>
+
+      <div class="grid-2 mb-12">
+        <div class="card">
+          <div class="card-header"><div class="card-title">มูลค่าแยกตาม Dept</div></div>
+          <div class="card-body"><div class="bar-chart" id="chartDept"></div></div>
+        </div>
+        <div class="card">
+          <div class="card-header"><div class="card-title">มูลค่าแยกตาม Class</div></div>
+          <div class="card-body"><div class="bar-chart" id="chartClass"></div></div>
+        </div>
+      </div>
+      <div class="card mb-12">
+        <div class="card-header">
+          <div class="card-title">มูลค่าแยกตาม Container</div>
+        </div>
+        <div class="card-body"><div class="bar-chart" id="chartContainer"></div></div>
+      </div>
+      <div class="card" id="chartStoreCard" style="display:none">
+        <div class="card-header"><div class="card-title">มูลค่าแยกตามสาขา</div></div>
+        <div class="card-body"><div class="bar-chart" id="chartStore"></div></div>
+      </div>
+    </div>
+
+    <!-- ══ TAB: ENTRY ══ -->
+    <div id="tabEntry" class="tab-panel">
+      <div class="card mb-12" id="entryLockNotice" style="display:none">
+        <div class="card-body">
+          <div class="lock-box">🔒 User เขต (Area) สามารถดูข้อมูลได้ทุกสาขา แต่ไม่สามารถบันทึก/แก้ไขรายการได้ กรุณาติดต่อ User สาขา หรือ Admin</div>
+        </div>
+      </div>
+
+      <!-- Step 0: Store context (auto for store user, selectable for admin) -->
+      <div class="card mb-12" id="entryStoreCard">
+        <div class="card-header">
+          <div class="card-title">🏪 สาขาที่บันทึกข้อมูล</div>
+        </div>
+        <div class="card-body">
+          <div class="form-row">
+            <div class="form-group" id="entryStoreSelGroup" style="display:none">
+              <label>เลือกสาขา (Admin เท่านั้น)</label>
+              <select id="entryStoreSel" onchange="onEntryStoreChange()">
+                <option value="">— เลือกสาขา —</option>
+              </select>
+            </div>
+            <div class="form-group" id="entryStoreFixedGroup">
+              <label>สาขาของคุณ</label>
+              <input type="text" id="entryStoreFixed" readonly>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 1: Select Container + Pallet -->
+      <div class="card mb-12" id="step1Card" style="opacity:.4;pointer-events:none">
+        <div class="card-header">
+          <div class="card-title">🔵 Step 1 — เลือก Container &amp; Pallet</div>
+        </div>
+        <div class="card-body">
+          <div class="form-row">
+            <div class="form-group">
+              <label>Container No.</label>
+              <select id="selContainer" onchange="onContainerChange()">
+                <option value="">— เลือก Container —</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>Pallet No.</label>
+              <select id="selPallet" disabled onchange="onPalletChange()">
+                <option value="">— เลือก Pallet —</option>
+              </select>
+            </div>
+            <div class="form-group" style="align-self:flex-end">
+              <button class="btn btn-success btn-sm" onclick="addNewPallet()">+ เพิ่ม Pallet ใหม่</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2: Key Item -->
+      <div class="card mb-12" id="step2Card" style="opacity:.4;pointer-events:none">
+        <div class="card-header">
+          <div class="card-title">🟡 Step 2 — คีย์ Item No และข้อมูลสินค้า</div>
+        </div>
+        <div class="card-body">
+          <div class="form-row" style="align-items:flex-start">
+            <div class="form-group autocomplete-wrap fg-half" style="min-width:160px">
+              <label>Item No *</label>
+              <input type="text" id="inpItem" placeholder="พิมพ์ Item No หรือชื่อสินค้า..." inputmode="numeric" oninput="onItemInput(this.value)" onkeydown="onItemKeydown(event)">
+              <div class="autocomplete-list" id="acList"></div>
+            </div>
+            <div class="form-group fg-half" style="min-width:80px">
+              <label>Div</label>
+              <input type="text" id="inpDiv" readonly>
+            </div>
+            <div class="form-group fg-half" style="min-width:70px">
+              <label>Dept</label>
+              <input type="text" id="inpDept" readonly>
+            </div>
+            <div class="form-group fg-half" style="min-width:70px">
+              <label>Class</label>
+              <input type="text" id="inpClass" readonly>
+            </div>
+            <div class="form-group" style="flex:1;min-width:200px">
+              <label>Description</label>
+              <input type="text" id="inpDesc" readonly>
+            </div>
+            <div class="form-group fg-half" style="min-width:100px">
+              <label>Sell Price (฿)</label>
+              <input type="text" id="inpPrice" readonly>
+            </div>
+          </div>
+          <div class="form-row mt-12" style="align-items:flex-end">
+            <div class="form-group fg-half" style="min-width:110px">
+              <label>ประเภท</label>
+              <select id="selTxType">
+                <option value="IN">นำเข้า (IN)</option>
+                <option value="OUT">เบิกออก (OUT)</option>
+              </select>
+            </div>
+            <div class="form-group fg-half" style="min-width:110px">
+              <label>QTY ที่ทำรายการ</label>
+              <input type="number" id="inpQty" min="1" value="100" placeholder="0" inputmode="numeric">
+            </div>
+            <div class="form-group fg-half" style="min-width:140px">
+              <label>วันหมดอายุ (EXP)</label>
+              <input type="date" id="inpExp">
+            </div>
+            <div class="form-group" style="flex:1;min-width:150px">
+              <label>ชื่อผู้นำเข้า / ผู้นำออก</label>
+              <input type="text" id="inpPerson" placeholder="ชื่อผู้ดำเนินการ">
+            </div>
+            <div class="form-group" style="align-self:flex-end">
+              <button class="btn btn-primary w-full" onclick="openConfirmModal()">✓ บันทึก</button>
+            </div>
+          </div>
+          <div id="stockInfo" class="info-box mt-12" style="display:none"></div>
+        </div>
+      </div>
+
+      <!-- Current Pallet Content -->
+      <div class="card" id="palletContentCard" style="display:none">
+        <div class="card-header">
+          <div class="card-title">รายการสินค้าใน Pallet ที่เลือก</div>
+          <div style="margin-left:auto">
+            <span class="pill pill-blue" id="palletLabel">-</span>
+          </div>
+        </div>
+        <div class="card-body">
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Item No</th><th>Div</th><th>Dept</th><th>Class</th>
+                  <th>Description</th><th class="text-right">Sell Pr</th>
+                  <th class="text-right">QTY คงเหลือ</th><th class="text-right">มูลค่า</th>
+                  <th>EXP</th><th>ผู้บันทึก</th><th class="no-print"></th>
+                </tr>
+              </thead>
+              <tbody id="palletTbl"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ TAB: NEW ITEM (เพิ่มสินค้าใหม่เข้า PRODUCT_DB กลาง เห็นทุกสาขา) ══ -->
+    <div id="tabNewitem" class="tab-panel">
+      <div class="card mb-12">
+        <div class="card-header"><div class="card-title">🆕 เพิ่มสินค้าใหม่เข้าฐานข้อมูลกลาง (ทุกสาขาจะเห็นรายการนี้ทันที)</div></div>
+        <div class="card-body">
+          <div class="form-row">
+            <div class="form-group fg-half">
+              <label>Item No *</label>
+              <input type="text" id="niItem" placeholder="รหัสสินค้า" inputmode="numeric">
+            </div>
+            <div class="form-group fg-half">
+              <label>Division *</label>
+              <input type="text" id="niDiv" placeholder="เช่น FV, BUT, FISH, BK, FZ">
+            </div>
+            <div class="form-group fg-half">
+              <label>Department</label>
+              <input type="text" id="niDept" placeholder="เช่น 1">
+            </div>
+            <div class="form-group fg-half">
+              <label>Class</label>
+              <input type="text" id="niClass" placeholder="เช่น 1">
+            </div>
+            <div class="form-group" style="flex:1;min-width:220px">
+              <label>Description *</label>
+              <input type="text" id="niDesc" placeholder="ชื่อสินค้า">
+            </div>
+            <div class="form-group fg-half">
+              <label>Sell Price (฿) *</label>
+              <input type="number" id="niPrice" min="0" step="0.01" placeholder="0.00" inputmode="decimal">
+            </div>
+            <div class="form-group" style="align-self:flex-end">
+              <button class="btn btn-success" onclick="addNewProduct()">+ เพิ่มสินค้า</button>
+            </div>
+          </div>
+          <div id="niMsg" class="mt-12"></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">สินค้าที่เพิ่มล่าสุด</div>
+        </div>
+        <div class="card-body">
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>Item No</th><th>Div</th><th>Dept</th><th>Class</th><th>Description</th><th class="text-right">Sell Price</th><th>เพิ่มโดย</th></tr></thead>
+              <tbody id="newItemTbl"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ TAB: SEARCH ══ -->
+    <div id="tabSearch" class="tab-panel">
+      <div class="card mb-12">
+        <div class="card-header"><div class="card-title">🔍 ค้นหาสินค้าจาก Item No หรือชื่อสินค้า</div></div>
+        <div class="card-body">
+          <div class="form-row">
+            <div class="form-group" style="flex:1">
+              <label>ค้นหา</label>
+              <input type="text" id="searchInput" placeholder="พิมพ์ Item No หรือชื่อสินค้า..." oninput="doSearch()">
+            </div>
+            <div class="form-group fg-half" style="min-width:120px">
+              <label>Division</label>
+              <select id="searchDiv" onchange="doSearch()">
+                <option value="">ทั้งหมด</option>
+                <option>BK</option><option>BUT</option><option>FISH</option>
+                <option>FV</option><option>FZ</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-body">
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr><th>Item No</th><th>Div</th><th>Dept</th><th>Class</th><th>Description</th><th class="text-right">Sell Price</th></tr>
+              </thead>
+              <tbody id="searchResultTbl"></tbody>
+            </table>
+          </div>
+          <div id="searchInfo" style="font-size:12px;color:var(--ink-60);margin-top:8px;text-align:right"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ TAB: PRINT ══ -->
+    <div id="tabPrint" class="tab-panel">
+      <div class="card mb-12 no-print">
+        <div class="card-header"><div class="card-title">🖨️ เลือกแบบการพิมพ์</div></div>
+        <div class="card-body">
+          <div class="form-row" style="align-items:flex-end">
+            <div class="form-group" id="printStoreGroup" style="display:none">
+              <label>สาขา</label>
+              <select id="printStore" onchange="onPrintStoreChange()">
+                <option value="">— เลือกสาขา —</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>แบบพิมพ์</label>
+              <select id="printMode" onchange="refreshPrintPreview()">
+                <option value="container">แบบ Container (ทั้งตู้)</option>
+                <option value="pallet">แบบ Pallet</option>
+              </select>
+            </div>
+            <div class="form-group" id="printContainerGroup">
+              <label>Container No.</label>
+              <select id="printContainer" onchange="refreshPrintPreview()">
+                <option value="">— ทั้งหมด —</option>
+              </select>
+            </div>
+            <div class="form-group" id="printPalletGroup" style="display:none">
+              <label>Container No.</label>
+              <select id="printContainerForPallet" onchange="refreshPrintPalletSel()">
+                <option value="">— เลือก Container —</option>
+              </select>
+            </div>
+            <div class="form-group" id="printPalletSelGroup" style="display:none">
+              <label>Pallet No.</label>
+              <select id="printPalletSel" onchange="refreshPrintPreview()">
+                <option value="">— ทั้งหมด —</option>
+              </select>
+            </div>
+            <button class="btn btn-primary no-print" onclick="doPrint()">🖨️ พิมพ์</button>
+          </div>
+          <div class="info-box mt-12">พิมพ์จะออกเฉพาะกรอบรายงานที่แสดงด้านล่างเท่านั้น (ไม่มีหน้าอื่นปนมา) กดพิมพ์แล้วออกเป็นเอกสารได้ทันที</div>
+        </div>
+      </div>
+      <div id="printPreview"></div>
+    </div>
+
+    <!-- ══ TAB: LOG ══ -->
+    <div id="tabLog" class="tab-panel">
+      <div class="card mb-12">
+        <div class="card-header"><div class="card-title">📋 Log การเคลื่อนไหวทั้งหมด</div></div>
+        <div class="card-body">
+          <div class="form-row">
+            <div class="form-group" id="logStoreFilterGroup" style="display:none">
+              <label>สาขา</label>
+              <select id="logFilterStore" onchange="renderLogTable()">
+                <option value="">ทั้งหมด</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>กรองตาม Container</label>
+              <select id="logFilterContainer" onchange="renderLogTable()">
+                <option value="">ทั้งหมด</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>ประเภท</label>
+              <select id="logFilterType" onchange="renderLogTable()">
+                <option value="">ทั้งหมด</option>
+                <option value="IN">IN</option>
+                <option value="OUT">OUT</option>
+              </select>
+            </div>
+            <div class="form-group" style="flex:1">
+              <label>ค้นหา Item/ชื่อ</label>
+              <input type="text" id="logSearch" placeholder="Item No หรือชื่อสินค้า..." oninput="renderLogTable()">
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-body">
+          <div class="tbl-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>วันที่/เวลา</th><th id="logStoreCol" style="display:none">สาขา</th><th>Container</th><th>Pallet</th>
+                  <th>ประเภท</th><th>Item No</th><th>Div</th><th>Description</th>
+                  <th class="text-right">QTY</th><th class="text-right">Sell Pr</th>
+                  <th>EXP</th><th>ผู้ดำเนินการ</th><th>User</th><th class="no-print"></th>
+                </tr>
+              </thead>
+              <tbody id="logTbl"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══ TAB: USER MANAGEMENT (admin เท่านั้น) ══ -->
+    <div id="tabUsers" class="tab-panel">
+      <div class="card mb-12">
+        <div class="card-header"><div class="card-title">👤 จัดการ Username / Password รายสาขา</div></div>
+        <div class="card-body">
+          <div class="form-row">
+            <div class="form-group" style="flex:1;min-width:200px">
+              <label>ค้นหาสาขา / Username</label>
+              <input type="text" id="userMgmtSearch" placeholder="พิมพ์ชื่อสาขา หรือ username..." oninput="renderUserMgmtTable()">
+            </div>
+            <div class="form-group">
+              <label>กรองตามเขต</label>
+              <select id="userMgmtAreaFilter" onchange="renderUserMgmtTable()">
+                <option value="">ทุกเขต</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label>กรองตาม Role</label>
+              <select id="userMgmtRoleFilter" onchange="renderUserMgmtTable()">
+                <option value="">ทุก Role</option>
+                <option value="admin">Admin</option>
+                <option value="area">Area</option>
+                <option value="store">Store</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-body">
+          <div class="tbl-wrap">
+            <table>
+              <thead><tr><th>Username</th><th>Role</th><th>ชื่อ / สาขา</th><th>เขต</th><th>Password</th><th class="no-print">แก้ไข</th></tr></thead>
+              <tbody id="userMgmtTbl"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- end .main -->
+</div><!-- end #appShell -->
+
+<!-- ═══════════════════ CONFIRM MODAL ═══════════════════ -->
+<div class="modal-overlay" id="confirmModal" style="display:none">
+  <div class="modal-box">
+    <h3 id="confirmTitle">ยืนยันการทำรายการ</h3>
+    <div id="confirmBody"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('confirmModal')">ยกเลิก</button>
+      <button class="btn btn-primary" id="confirmOkBtn" onclick="doSaveEntry()">ยืนยัน</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ EDIT/DELETE LOG MODAL (admin) ═══════════════════ -->
+<div class="modal-overlay" id="editLogModal" style="display:none">
+  <div class="modal-box">
+    <h3>แก้ไขรายการ (Admin)</h3>
+    <div id="editLogBody"></div>
+    <div class="modal-actions">
+      <button class="btn btn-danger" onclick="confirmDeleteLog()">🗑️ ลบรายการนี้</button>
+      <div style="flex:1"></div>
+      <button class="btn btn-ghost" onclick="closeModal('editLogModal')">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="saveEditLog()">บันทึกการแก้ไข</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ EDIT PASSWORD MODAL (admin) ═══════════════════ -->
+<div class="modal-overlay" id="editUserModal" style="display:none">
+  <div class="modal-box">
+    <h3>แก้ไขข้อมูลผู้ใช้งาน</h3>
+    <div id="editUserBody"></div>
+    <div class="modal-actions">
+      <button class="btn btn-ghost" onclick="closeModal('editUserModal')">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="saveEditUser()">บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ PRINT AREA (กรอบที่พิมพ์จริงเท่านั้น) ═══════════════════ -->
+<div id="printArea"></div>
+
+<!-- ═══════════════════ TOAST ═══════════════════ -->
+<div class="toast-wrap" id="toastWrap"></div>
+
+<script>
+// ════════════════════════════════════════════════════════
+//  FIREBASE INIT
+//  ข้อมูล config มาจาก Your_apps.txt / Realtime_Database.txt
+//  Database: https://contennerapp-default-rtdb.asia-southeast1.firebasedatabase.app/
+// ════════════════════════════════════════════════════════
+const firebaseConfig = {
+  apiKey: "AIzaSyD-UOupuqirK0SUeXvJahqDUglS3l5NaiE",
+  authDomain: "contennerapp.firebaseapp.com",
+  databaseURL: "https://contennerapp-default-rtdb.asia-southeast1.firebasedatabase.app/",
+  projectId: "contennerapp",
+  storageBucket: "contennerapp.firebasestorage.app",
+  messagingSenderId: "1019426656846",
+  appId: "1:1019426656846:web:4a8aafa26fa26d7a14e91f"
+};
+
+let fbApp = null, fbDb = null, fbReady = false;
+let DATA = { containers: {}, logs: [] }; // containers: { storeCode: { containerNo: { palletNo: {items:[]} } } }
+let USERS_LIVE = null; // live copy of USERS (synced with Firebase user-overrides if any)
+let PRODUCTS_LIVE = null; // live copy of PRODUCT_DB (merged with newly-added items from Firebase)
+
+try {
+  fbApp = firebase.initializeApp(firebaseConfig);
+  fbDb = firebase.database();
+  fbReady = true;
+} catch (e) {
+  console.error('Firebase init error:', e);
+  fbReady = false;
+}
+
+function setConnStatus(state, text) {
+  const el = document.getElementById('connStatus');
+  const t = document.getElementById('connStatusText');
+  el.className = state;
+  t.textContent = text;
+}
+
+if (fbReady) {
+  fbDb.ref('.info/connected').on('value', snap => {
+    if (snap.val() === true) setConnStatus('online', 'ออนไลน์ — ข้อมูลซิงค์อัตโนมัติ');
+    else setConnStatus('offline', 'ออฟไลน์ — กำลังลองเชื่อมต่อใหม่');
+  });
+} else {
+  setConnStatus('offline', 'ไม่สามารถเชื่อมต่อ Firebase');
+}
+
+// ════════════════════════════════════════════════════════
+//  AUTH
+//  USERS มาจาก stores-data.js (แยกไฟล์) — ฐานเริ่มต้น
+//  หาก Admin แก้ไข password ผ่านหน้า "จัดการผู้ใช้งาน" จะถูกบันทึกลง
+//  Firebase ที่ path "userOverrides" และจะ override ค่าเริ่มต้นเมื่อโหลดครั้งถัดไป
+// ════════════════════════════════════════════════════════
+let currentUser = null; // {username, role, name, storeCode, areaId}
+
+function getEffectiveUsers() {
+  return USERS_LIVE || USERS;
+}
+
+function doLogin() {
+  const u = document.getElementById('loginUser').value.trim().toLowerCase();
+  const p = document.getElementById('loginPass').value;
+  const users = getEffectiveUsers();
+  const user = users[u];
+  const errEl = document.getElementById('loginError');
+  const btn = document.getElementById('btnDoLogin');
+
+  if (user && user.password === p) {
+    currentUser = {
+      username: u, role: user.role, name: user.name,
+      storeCode: user.storeCode || null, areaId: user.areaId || null
+    };
+    document.getElementById('loginScreen').style.display = 'none';
+    document.getElementById('appShell').style.display = 'flex';
+    errEl.style.display = 'none';
+    renderHeaderUser();
+    applyRolePermissions();
+    btn.disabled = true; btn.textContent = 'กำลังโหลดข้อมูล...';
+    bootApp().finally(() => { btn.disabled = false; btn.textContent = 'เข้าสู่ระบบ'; });
+  } else {
+    errEl.style.display = 'block';
+  }
+}
+
+function renderHeaderUser() {
+  document.getElementById('hdrUsername').textContent = currentUser.username;
+  const roleLabel = { admin: 'Admin', area: 'Area Manager', store: 'Store User' }[currentUser.role] || currentUser.role;
+  const badge = document.getElementById('hdrRoleBadge');
+  badge.textContent = roleLabel;
+  badge.className = 'hdr-role-badge ' + currentUser.role;
+  document.getElementById('hdrFullName').textContent = currentUser.name || '';
+
+  const storeBadge = document.getElementById('hdrStoreBadge');
+  if (currentUser.role === 'store') {
+    const s = getStoreByCode(currentUser.storeCode);
+    storeBadge.style.display = 'inline-block';
+    storeBadge.textContent = s ? (s.code + ' ' + s.name) : currentUser.storeCode;
+  } else if (currentUser.role === 'area') {
+    storeBadge.style.display = 'inline-block';
+    storeBadge.textContent = 'เขต ' + currentUser.areaId;
+  } else {
+    storeBadge.style.display = 'none';
+  }
+}
+
+function applyRolePermissions() {
+  const role = currentUser.role;
+  // Admin-only tab
+  document.getElementById('tabBtnUsers').style.display = role === 'admin' ? '' : 'none';
+
+  // Entry tab: area role cannot enter data
+  const lockNotice = document.getElementById('entryLockNotice');
+  const step1 = document.getElementById('step1Card');
+  if (role === 'area') {
+    lockNotice.style.display = 'block';
+    step1.style.opacity = '0.4'; step1.style.pointerEvents = 'none';
+  } else {
+    lockNotice.style.display = 'none';
+    // Enable step1 immediately — store context is either auto-fixed (store role) or admin picks from dropdown
+    // For store role: store is already known from login, unlock immediately
+    // For admin role: still greyed until they pick a store from the dropdown (resetEntrySteps handles that)
+    if (role === 'store') {
+      step1.style.opacity = '1'; step1.style.pointerEvents = 'auto';
+    }
+  }
+
+  // Entry store selector: admin can pick any store, store user fixed, area cannot enter at all
+  const storeSelGroup = document.getElementById('entryStoreSelGroup');
+  const storeFixedGroup = document.getElementById('entryStoreFixedGroup');
+  if (role === 'admin') {
+    storeSelGroup.style.display = 'flex';
+    storeFixedGroup.style.display = 'none';
+    // step1 stays locked for admin until they select a store (resetEntrySteps called from onEntryStoreChange)
+    step1.style.opacity = '0.4'; step1.style.pointerEvents = 'none';
+  } else if (role === 'store') {
+    storeSelGroup.style.display = 'none';
+    storeFixedGroup.style.display = 'flex';
+    const s = getStoreByCode(currentUser.storeCode);
+    document.getElementById('entryStoreFixed').value = s ? (s.code + ' — ' + s.name) : currentUser.storeCode;
+    // Auto-select own store in print store selector too (even though picker is hidden for store role)
+    const printStoreSel = document.getElementById('printStore');
+    if (printStoreSel) printStoreSel.value = currentUser.storeCode;
+  } else {
+    // area
+    storeSelGroup.style.display = 'none';
+    storeFixedGroup.style.display = 'flex';
+    document.getElementById('entryStoreFixed').value = '— ไม่สามารถบันทึกข้อมูลได้ —';
+  }
+
+  // Dashboard filters: admin + area see store/area filters
+  document.getElementById('dashAreaFilterGroup').style.display = (role === 'admin') ? 'flex' : 'none';
+  document.getElementById('dashStoreFilterGroup').style.display = (role === 'admin' || role === 'area') ? 'flex' : 'none';
+  document.getElementById('chartStoreCard').style.display = (role === 'admin' || role === 'area') ? 'block' : 'none';
+
+  // Log store filter
+  document.getElementById('logStoreFilterGroup').style.display = (role === 'admin' || role === 'area') ? 'flex' : 'none';
+  document.getElementById('logStoreCol').style.display = (role === 'admin' || role === 'area') ? '' : 'none';
+
+  // Print store selector
+  document.getElementById('printStoreGroup').style.display = (role === 'admin' || role === 'area') ? 'flex' : 'none';
+}
+
+function doLogout() {
+  currentUser = null;
+  if (fbDb) { fbDb.ref('containers').off(); fbDb.ref('logs').off(); fbDb.ref('products').off(); fbDb.ref('userOverrides').off(); }
+  document.getElementById('loginScreen').style.display = 'flex';
+  document.getElementById('appShell').style.display = 'none';
+  document.getElementById('loginUser').value = '';
+  document.getElementById('loginPass').value = '';
+  document.getElementById('loginUser').focus();
+}
+
+document.getElementById('loginPass').addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+document.getElementById('loginUser').addEventListener('keydown', e => { if (e.key === 'Enter') document.getElementById('loginPass').focus(); });
+
+// ════════════════════════════════════════════════════════
+//  STORE / AREA HELPERS  (master data from stores-data.js)
+// ════════════════════════════════════════════════════════
+function getStoreByCode(code) { return STORES.find(s => s.code === code); }
+function getStoresInArea(areaId) { return STORES.filter(s => s.areaId === areaId); }
+function getAreaById(id) { return AREAS.find(a => a.id === id); }
+
+// Stores visible to current user
+function getVisibleStores() {
+  if (!currentUser) return [];
+  if (currentUser.role === 'admin') return STORES;
+  if (currentUser.role === 'area') return getStoresInArea(currentUser.areaId);
+  if (currentUser.role === 'store') return [getStoreByCode(currentUser.storeCode)].filter(Boolean);
+  return [];
+}
+
+// ════════════════════════════════════════════════════════
+//  DATA STORE — Firebase Realtime Database (with localStorage fallback cache)
+//  Structure:
+//    containers: { [storeCode]: { [containerNo]: { [palletNo]: { items:[...] } } } }
+//    logs: [{ts, store, storeName, container, pallet, type, item, div, desc, qty, price, exp, person, user}]
+//    products: { [itemNo]: [div,dept,cls,desc,price,addedBy] }   (additions on top of PRODUCT_DB)
+//    userOverrides: { [username]: {password, name} }              (admin password edits)
+// ════════════════════════════════════════════════════════
+const LOCAL_CACHE_KEY = 'makroContainerData_cache_v2';
+
+function cacheLocally() {
+  try { localStorage.setItem(LOCAL_CACHE_KEY, JSON.stringify(DATA)); } catch (e) {}
+}
+function loadLocalCache() {
+  try {
+    const d = localStorage.getItem(LOCAL_CACHE_KEY);
+    return d ? JSON.parse(d) : null;
+  } catch (e) { return null; }
+}
+function genLocalKey() { return 'local_' + Date.now() + '_' + Math.random().toString(36).slice(2, 9); }
+
+function bootApp() {
+  return new Promise((resolve) => {
+    if (!fbReady) {
+      const cached = loadLocalCache();
+      if (cached) DATA = cached;
+      PRODUCTS_LIVE = Object.assign({}, PRODUCT_DB);
+      USERS_LIVE = Object.assign({}, USERS);
+      initApp();
+      resolve();
+      return;
+    }
+
+    let pending = 4;
+    const done = () => { pending--; if (pending <= 0) { initApp(); resolve(); } };
+
+    fbDb.ref('containers').on('value', snap => {
+      DATA.containers = snap.val() || {};
+      cacheLocally();
+      if (document.getElementById('appShell').style.display !== 'none') refreshAllViews();
+      done();
+    }, () => done());
+
+    fbDb.ref('logs').on('value', snap => {
+      const val = snap.val() || {};
+      DATA.logs = Object.keys(val).map(k => Object.assign({ _key: k }, val[k]));
+      cacheLocally();
+      if (document.getElementById('appShell').style.display !== 'none') refreshAllViews();
+      done();
+    }, () => done());
+
+    fbDb.ref('products').on('value', snap => {
+      const extra = snap.val() || {};
+      PRODUCTS_LIVE = Object.assign({}, PRODUCT_DB, extra);
+      if (document.getElementById('appShell').style.display !== 'none') { renderNewItemTable(); }
+      done();
+    }, () => done());
+
+    fbDb.ref('userOverrides').on('value', snap => {
+      const overrides = snap.val() || {};
+      const merged = JSON.parse(JSON.stringify(USERS));
+      Object.keys(overrides).forEach(u => {
+        if (merged[u]) merged[u] = Object.assign({}, merged[u], overrides[u]);
+      });
+      USERS_LIVE = merged;
+      done();
+    }, () => done());
+
+    // Safety timeout in case some refs never resolve (e.g. permission denied)
+    setTimeout(() => { if (pending > 0) { pending = 0; initApp(); resolve(); } }, 6000);
+  });
+}
+
+function refreshAllViews() {
+  if (!currentUser) return;
+  const activeTab = document.querySelector('.tab-panel.active');
+  renderDashboard();
+  if (activeTab && activeTab.id === 'tabLog') renderLogTable();
+  if (activeTab && activeTab.id === 'tabEntry') {
+    const c = document.getElementById('selContainer').value;
+    const p = document.getElementById('selPallet').value;
+    if (c && p) renderPalletTable(getCurrentEntryStore(), c, p);
+  }
+  if (activeTab && activeTab.id === 'tabPrint') refreshPrintPreview();
+}
+
+function getStock(store, container, pallet, itemNo) {
+  try { return DATA.containers[store][container][pallet].items.find(x => x.item === itemNo); }
+  catch (e) { return null; }
+}
+
+// ════════════════════════════════════════════════════════
+//  TOAST
+// ════════════════════════════════════════════════════════
+function showToast(msg, type) {
+  const wrap = document.getElementById('toastWrap');
+  const el = document.createElement('div');
+  el.className = 'toast ' + (type || '');
+  el.textContent = msg;
+  wrap.appendChild(el);
+  setTimeout(() => { el.remove(); }, 3200);
+}
+
+// ════════════════════════════════════════════════════════
+//  DATE FORMAT — dd-mm-yyyy (พ.ศ. ปฏิทินสากล ค.ศ. ตามที่ระบุ 29-06-2026)
+// ════════════════════════════════════════════════════════
+function fmtDate(isoOrDate) {
+  const d = (isoOrDate instanceof Date) ? isoOrDate : new Date(isoOrDate);
+  if (isNaN(d.getTime())) return '-';
+  const dd = String(d.getDate()).padStart(2, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const yyyy = d.getFullYear();
+  return `${dd}-${mm}-${yyyy}`;
+}
+function fmtDateTime(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '-';
+  const hh = String(d.getHours()).padStart(2, '0');
+  const mi = String(d.getMinutes()).padStart(2, '0');
+  return `${fmtDate(d)} ${hh}:${mi}`;
+}
+
+// ════════════════════════════════════════════════════════
+//  INIT
+// ════════════════════════════════════════════════════════
+function initApp() {
+  populateContainerSelects();
+  populateStoreSelects();
+  populateAreaSelects();
+  initApp_users();
+  // For store role: print store is already fixed — pre-populate print container selects
+  if (currentUser && currentUser.role === 'store') {
+    const printStoreSel = document.getElementById('printStore');
+    if (printStoreSel && !printStoreSel.value) printStoreSel.value = currentUser.storeCode;
+  }
+  resetMovementToCurrentMonth(); // default range = current month, runs before first renderDashboard
+  switchTabInternal('dash');
+  renderDashboard();
+  renderLogTable();
+  renderNewItemTable();
+}
+
+function populateContainerSelects() {
+  const containers = Array.from({ length: 30 }, (_, i) => String(i + 1));
+  ['selContainer', 'logFilterContainer', 'printContainer', 'printContainerForPallet'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const first = el.options[0].text;
+    el.innerHTML = `<option value="">${first}</option>`;
+    containers.forEach(c => { const o = new Option('Container ' + c, c); el.add(o); });
+  });
+}
+
+function populateStoreSelects() {
+  const visible = getVisibleStores().slice().sort((a, b) => a.code.localeCompare(b.code));
+  const ids = ['entryStoreSel', 'dashStoreFilter', 'logFilterStore', 'printStore'];
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const first = el.options[0] ? el.options[0].text : '— เลือกสาขา —';
+    el.innerHTML = `<option value="">${first}</option>`;
+    visible.forEach(s => el.add(new Option(s.code + ' — ' + s.name, s.code)));
+  });
+}
+
+function populateAreaSelects() {
+  const ids = ['dashAreaFilter'];
+  ids.forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.innerHTML = '<option value="">— ทุกเขต —</option>';
+    AREAS.forEach(a => el.add(new Option(a.id + ' — ' + a.manager, a.id)));
+  });
+  const umAreaFilter = document.getElementById('userMgmtAreaFilter');
+  if (umAreaFilter) {
+    umAreaFilter.innerHTML = '<option value="">ทุกเขต</option>';
+    AREAS.forEach(a => umAreaFilter.add(new Option(a.id + ' — ' + a.manager, a.id)));
+  }
+}
+
+// ════════════════════════════════════════════════════════
+//  TABS
+// ════════════════════════════════════════════════════════
+function switchTab(tab) {
+  switchTabInternal(tab);
+}
+function switchTabInternal(tab) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab' + tab.charAt(0).toUpperCase() + tab.slice(1)).classList.add('active');
+  const btn = document.querySelector(`.tab-btn[data-tab="${tab}"]`);
+  if (btn) btn.classList.add('active');
+  if (tab === 'dash') renderDashboard();
+  if (tab === 'print') refreshPrintPreview();
+  if (tab === 'log') renderLogTable();
+  if (tab === 'newitem') renderNewItemTable();
+  if (tab === 'users') renderUserMgmtTable();
+}
+
+// ════════════════════════════════════════════════════════
+//  ENTRY FLOW — STORE CONTEXT
+// ════════════════════════════════════════════════════════
+function getCurrentEntryStore() {
+  if (currentUser.role === 'store') return currentUser.storeCode;
+  if (currentUser.role === 'admin') return document.getElementById('entryStoreSel').value;
+  return null;
+}
+
+function onEntryStoreChange() {
+  resetEntrySteps();
+}
+
+function resetEntrySteps() {
+  document.getElementById('selContainer').value = '';
+  onContainerChange();
+  const store = getCurrentEntryStore();
+  const step1 = document.getElementById('step1Card');
+  if (store && currentUser.role !== 'area') {
+    step1.style.opacity = '1'; step1.style.pointerEvents = 'auto';
+  } else {
+    step1.style.opacity = '0.4'; step1.style.pointerEvents = 'none';
+  }
+}
+
+function onContainerChange() {
+  const c = document.getElementById('selContainer').value;
+  const palletSel = document.getElementById('selPallet');
+  palletSel.innerHTML = '<option value="">— เลือก Pallet —</option>';
+  palletSel.disabled = !c;
+  const store = getCurrentEntryStore();
+  if (c && store) {
+    const pallets = (DATA.containers[store] && DATA.containers[store][c]) ? Object.keys(DATA.containers[store][c]).sort() : [];
+    pallets.forEach(p => palletSel.add(new Option(p, p)));
+  }
+  document.getElementById('step2Card').style.opacity = '0.4';
+  document.getElementById('step2Card').style.pointerEvents = 'none';
+  document.getElementById('palletContentCard').style.display = 'none';
+}
+
+function onPalletChange() {
+  const store = getCurrentEntryStore();
+  const c = document.getElementById('selContainer').value;
+  const p = document.getElementById('selPallet').value;
+  if (c && p && store) {
+    document.getElementById('step2Card').style.opacity = '1';
+    document.getElementById('step2Card').style.pointerEvents = 'auto';
+    const s = getStoreByCode(store);
+    document.getElementById('palletLabel').textContent = (s ? s.name : store) + ' — Container ' + c + ' / ' + p;
+    document.getElementById('palletContentCard').style.display = 'block';
+    renderPalletTable(store, c, p);
+    clearEntryForm();
+  } else {
+    document.getElementById('step2Card').style.opacity = '0.4';
+    document.getElementById('step2Card').style.pointerEvents = 'none';
+    document.getElementById('palletContentCard').style.display = 'none';
+  }
+}
+
+function addNewPallet() {
+  const store = getCurrentEntryStore();
+  const c = document.getElementById('selContainer').value;
+  if (!store) { showToast('กรุณาเลือกสาขาก่อน', 'error'); return; }
+  if (!c) { showToast('กรุณาเลือก Container ก่อน', 'error'); return; }
+  const existing = (DATA.containers[store] && DATA.containers[store][c]) ? Object.keys(DATA.containers[store][c]) : [];
+  const nums = existing.map(p => parseInt(p.replace('P', ''))).filter(Boolean);
+  const next = nums.length ? Math.max(...nums) + 1 : 1;
+  const newP = 'P' + next;
+
+  if (fbReady) {
+    fbDb.ref(`containers/${store}/${c}/${newP}`).set({ items: [] });
+  } else {
+    if (!DATA.containers[store]) DATA.containers[store] = {};
+    if (!DATA.containers[store][c]) DATA.containers[store][c] = {};
+    DATA.containers[store][c][newP] = { items: [] };
+    cacheLocally();
+  }
+  const sel = document.getElementById('selPallet');
+  sel.add(new Option(newP, newP));
+  sel.value = newP;
+  onPalletChange();
+}
+
+function clearEntryForm() {
+  document.getElementById('inpItem').value = '';
+  document.getElementById('inpDiv').value = '';
+  document.getElementById('inpDept').value = '';
+  document.getElementById('inpClass').value = '';
+  document.getElementById('inpDesc').value = '';
+  document.getElementById('inpPrice').value = '';
+  document.getElementById('inpQty').value = '100';
+  document.getElementById('inpExp').value = '';
+  document.getElementById('inpPerson').value = '';
+  document.getElementById('stockInfo').style.display = 'none';
+  document.getElementById('acList').classList.remove('open');
+}
+
+// ─── Item Autocomplete ───
+let acResults = [];
+let acIdx = -1;
+
+function getProductDb() { return PRODUCTS_LIVE || PRODUCT_DB; }
+
+function onItemInput(val) {
+  const acList = document.getElementById('acList');
+  if (!val || val.length < 2) { acList.classList.remove('open'); acResults = []; clearProductFields(); return; }
+
+  const db = getProductDb();
+  const lower = val.toLowerCase();
+  const byItem = [], byDesc = [];
+  const keys = Object.keys(db);
+  for (let i = 0; i < keys.length && (byItem.length + byDesc.length) < 50; i++) {
+    const k = keys[i];
+    const v = db[k];
+    if (k.startsWith(val)) byItem.push({ item: k, v });
+    else if (v[3].toLowerCase().includes(lower) && byItem.length < 20) byDesc.push({ item: k, v });
+  }
+  acResults = [...byItem.slice(0, 30), ...byDesc.slice(0, 20)];
+
+  if (acResults.length === 0) { acList.classList.remove('open'); return; }
+  acList.innerHTML = acResults.map((r, i) =>
+    `<div class="autocomplete-item" data-idx="${i}" onclick="selectAcItem(${i})">
+      <span class="item-no">${r.item}</span> — ${r.v[3]}
+      <small style="color:var(--ink-60);margin-left:6px">${r.v[0]} | ฿${r.v[4].toLocaleString()}</small>
+    </div>`
+  ).join('');
+  acList.classList.add('open');
+  acIdx = -1;
+}
+
+function onItemKeydown(e) {
+  const list = document.getElementById('acList');
+  const items = list.querySelectorAll('.autocomplete-item');
+  if (e.key === 'ArrowDown') { acIdx = Math.min(acIdx + 1, items.length - 1); highlightAc(items); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { acIdx = Math.max(acIdx - 1, 0); highlightAc(items); e.preventDefault(); }
+  else if (e.key === 'Enter') {
+    if (acIdx >= 0) { selectAcItem(acIdx); }
+    else {
+      const val = document.getElementById('inpItem').value.trim();
+      if (getProductDb()[val]) { fillProductFields(val); list.classList.remove('open'); }
+    }
+  }
+  else if (e.key === 'Escape') { list.classList.remove('open'); }
+}
+
+function highlightAc(items) {
+  items.forEach((el, i) => el.classList.toggle('selected', i === acIdx));
+  if (items[acIdx]) items[acIdx].scrollIntoView({ block: 'nearest' });
+}
+
+function selectAcItem(idx) {
+  const r = acResults[idx];
+  document.getElementById('inpItem').value = r.item;
+  document.getElementById('acList').classList.remove('open');
+  fillProductFields(r.item);
+}
+
+function fillProductFields(itemNo) {
+  const v = getProductDb()[itemNo];
+  if (!v) { clearProductFields(); return; }
+  document.getElementById('inpDiv').value = v[0];
+  document.getElementById('inpDept').value = v[1];
+  document.getElementById('inpClass').value = v[2];
+  document.getElementById('inpDesc').value = v[3];
+  document.getElementById('inpPrice').value = v[4].toLocaleString();
+  updateStockInfo(itemNo);
+}
+
+function clearProductFields() {
+  ['inpDiv', 'inpDept', 'inpClass', 'inpDesc', 'inpPrice'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('stockInfo').style.display = 'none';
+}
+
+function updateStockInfo(itemNo) {
+  const store = getCurrentEntryStore();
+  const c = document.getElementById('selContainer').value;
+  const p = document.getElementById('selPallet').value;
+  if (!c || !p || !store) return;
+  const st = getStock(store, c, p, itemNo);
+  const box = document.getElementById('stockInfo');
+  if (st) {
+    const cls = st.qty <= 0 ? 'zero' : st.qty < 20 ? 'low' : '';
+    box.innerHTML = `📦 สินค้านี้มีอยู่แล้วใน Container ${c} / ${p} — QTY คงเหลือ: <span class="qty-remain ${cls}">${st.qty}</span>`;
+    box.style.display = 'block';
+  } else {
+    box.innerHTML = `ℹ️ ยังไม่มีสินค้านี้ใน Container ${c} / ${p}`;
+    box.style.display = 'block';
+  }
+}
+
+function openConfirmModal() {
+  const store = getCurrentEntryStore();
+  const item = document.getElementById('inpItem').value.trim();
+  const desc = document.getElementById('inpDesc').value;
+  const qty = parseInt(document.getElementById('inpQty').value);
+  const type = document.getElementById('selTxType').value;
+  const price = parseFloat(document.getElementById('inpPrice').value.replace(/,/g, '')) || 0;
+  const c = document.getElementById('selContainer').value;
+  const p = document.getElementById('selPallet').value;
+
+  if (!store) { showToast('กรุณาเลือกสาขา', 'error'); return; }
+  if (!item || !getProductDb()[item]) { showToast('กรุณาระบุ Item No ที่ถูกต้อง', 'error'); return; }
+  if (!qty || qty <= 0) { showToast('กรุณาระบุจำนวนที่ถูกต้อง', 'error'); return; }
+  if (!c || !p) { showToast('กรุณาเลือก Container และ Pallet', 'error'); return; }
+
+  if (type === 'OUT') {
+    const st = getStock(store, c, p, item);
+    const cur = st ? st.qty : 0;
+    if (cur <= 0) { showToast('ไม่มี Stock สินค้านี้ใน Pallet ที่เลือก', 'error'); return; }
+    if (qty > cur) { showToast(`จำนวนที่เบิก (${qty}) มากกว่า QTY คงเหลือ (${cur})`, 'error'); return; }
+    document.getElementById('confirmBody').innerHTML = `
+      <div class="warn-box mb-12">⚠️ ยืนยันการ<strong>เบิกออก</strong></div>
+      <table style="width:100%;font-size:13px;border-collapse:collapse">
+        <tr><td style="padding:4px 8px;color:var(--ink-60)">Container / Pallet</td><td style="padding:4px 8px">${c} / ${p}</td></tr>
+        <tr><td style="padding:4px 8px;color:var(--ink-60)">Item No</td><td style="padding:4px 8px;font-family:monospace">${item}</td></tr>
+        <tr><td style="padding:4px 8px;color:var(--ink-60)">สินค้า</td><td style="padding:4px 8px">${desc}</td></tr>
+        <tr><td style="padding:4px 8px;color:var(--ink-60)">QTY ก่อนเบิก</td><td style="padding:4px 8px;font-weight:700">${cur}</td></tr>
+        <tr><td style="padding:4px 8px;color:var(--ink-60)">QTY ที่เบิก</td><td style="padding:4px 8px;color:var(--red);font-weight:700">-${qty}</td></tr>
+        <tr><td style="padding:4px 8px;color:var(--ink-60)">QTY คงเหลือหลังเบิก</td><td style="padding:4px 8px;font-weight:700;color:var(--green)">${cur - qty}</td></tr>
+      </table>`;
+  } else {
+    document.getElementById('confirmBody').innerHTML = `
+      <div class="info-box mb-12">✅ ยืนยันการ<strong>นำเข้า</strong></div>
+      <table style="width:100%;font-size:13px;border-collapse:collapse">
+        <tr><td style="padding:4px 8px;color:var(--ink-60)">Container / Pallet</td><td style="padding:4px 8px">${c} / ${p}</td></tr>
+        <tr><td style="padding:4px 8px;color:var(--ink-60)">Item No</td><td style="padding:4px 8px;font-family:monospace">${item}</td></tr>
+        <tr><td style="padding:4px 8px;color:var(--ink-60)">สินค้า</td><td style="padding:4px 8px">${desc}</td></tr>
+        <tr><td style="padding:4px 8px;color:var(--ink-60)">QTY นำเข้า</td><td style="padding:4px 8px;font-weight:700;color:var(--blue)">+${qty}</td></tr>
+        <tr><td style="padding:4px 8px;color:var(--ink-60)">ราคาขาย</td><td style="padding:4px 8px">฿${price.toLocaleString()}</td></tr>
+        <tr><td style="padding:4px 8px;color:var(--ink-60)">มูลค่า</td><td style="padding:4px 8px;font-weight:700">฿${(price * qty).toLocaleString()}</td></tr>
+      </table>`;
+  }
+  document.getElementById('confirmTitle').textContent = type === 'IN' ? 'ยืนยันการนำเข้าสินค้า' : 'ยืนยันการเบิกออกสินค้า';
+  document.getElementById('confirmModal').style.display = 'flex';
+}
+
+function doSaveEntry() {
+  const store = getCurrentEntryStore();
+  const item = document.getElementById('inpItem').value.trim();
+  const v = getProductDb()[item];
+  const qty = parseInt(document.getElementById('inpQty').value);
+  const type = document.getElementById('selTxType').value;
+  const exp = document.getElementById('inpExp').value;
+  const person = document.getElementById('inpPerson').value.trim();
+  const c = document.getElementById('selContainer').value;
+  const p = document.getElementById('selPallet').value;
+  const price = v ? v[4] : 0;
+  const now = new Date().toISOString();
+  const storeObj = getStoreByCode(store);
+
+  const path = `containers/${store}/${c}/${p}/items`;
+  const items = (DATA.containers[store] && DATA.containers[store][c] && DATA.containers[store][c][p] && DATA.containers[store][c][p].items) || [];
+  const idx = items.findIndex(x => x.item === item);
+
+  let newItems = items.slice();
+  if (type === 'IN') {
+    if (idx >= 0) {
+      newItems[idx] = Object.assign({}, newItems[idx], {
+        qty: newItems[idx].qty + qty,
+        exp: exp || newItems[idx].exp,
+        person: person || newItems[idx].person
+      });
+    } else {
+      newItems.push({
+        item, div: v[0], dept: v[1], cls: v[2], desc: v[3],
+        price, qty, exp, person, addedBy: currentUser.username, addedAt: now
+      });
+    }
+  } else {
+    if (idx >= 0) newItems[idx] = Object.assign({}, newItems[idx], { qty: newItems[idx].qty - qty });
+  }
+
+  const logEntry = {
+    ts: now, store, storeName: storeObj ? storeObj.name : store, container: c, pallet: p, type,
+    item, div: v ? v[0] : '', desc: v ? v[3] : '',
+    qty, price, exp: exp || '', person, user: currentUser.username
+  };
+
+  if (fbReady) {
+    const updates = {};
+    updates[path] = newItems;
+    fbDb.ref().update(updates)
+      .then(() => fbDb.ref('logs').push(logEntry))
+      .then(() => {
+        showToast(type === 'IN' ? '✅ บันทึกการนำเข้าสำเร็จ' : '✅ บันทึกการเบิกออกสำเร็จ', 'success');
+      })
+      .catch(err => showToast('เกิดข้อผิดพลาด: ' + err.message, 'error'));
+  } else {
+    if (!DATA.containers[store]) DATA.containers[store] = {};
+    if (!DATA.containers[store][c]) DATA.containers[store][c] = {};
+    DATA.containers[store][c][p] = { items: newItems };
+    DATA.logs.push(Object.assign({ _key: genLocalKey() }, logEntry));
+    cacheLocally();
+    showToast(type === 'IN' ? '✅ บันทึกการนำเข้าสำเร็จ' : '✅ บันทึกการเบิกออกสำเร็จ', 'success');
+    renderPalletTable(store, c, p);
+    renderDashboard();
+    renderLogTable();
+  }
+
+  closeModal('confirmModal');
+  document.getElementById('inpQty').value = '100';
+  updateStockInfo(item);
+}
+
+function renderPalletTable(store, c, p) {
+  const items = (DATA.containers[store] && DATA.containers[store][c] && DATA.containers[store][c][p]) ? DATA.containers[store][c][p].items : [];
+  const tbody = document.getElementById('palletTbl');
+  if (!items || items.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="11" class="empty-state">ยังไม่มีสินค้าใน Pallet นี้</td></tr>`;
+    return;
+  }
+  const canEdit = currentUser.role !== 'area';
+  tbody.innerHTML = items.filter(x => x.qty > 0).map(it => `
+    <tr>
+      <td class="mono">${it.item}</td>
+      <td><span class="pill pill-gray">${it.div}</span></td>
+      <td>${it.dept}</td><td>${it.cls}</td>
+      <td>${it.desc}</td>
+      <td class="text-right mono">฿${it.price.toLocaleString()}</td>
+      <td class="text-right"><span class="qty-remain ${it.qty < 20 ? 'low' : ''}">${it.qty.toLocaleString()}</span></td>
+      <td class="text-right mono">฿${(it.price * it.qty).toLocaleString()}</td>
+      <td style="font-size:12px">${it.exp ? fmtDate(it.exp) : '-'}</td>
+      <td style="font-size:12px">${it.person || '-'}</td>
+      <td class="no-print">
+        ${canEdit ? `<button class="btn btn-danger btn-sm" onclick="quickWithdraw('${store}','${c}','${p}','${it.item}')">เบิก</button>` : ''}
+      </td>
+    </tr>`).join('');
+}
+
+function quickWithdraw(store, c, p, itemNo) {
+  const st = getStock(store, c, p, itemNo);
+  if (!st) return;
+  const qty = parseInt(prompt(`เบิก ${st.desc}\nQTY คงเหลือ: ${st.qty}\nระบุจำนวนที่ต้องการเบิก:`));
+  if (!qty || qty <= 0 || qty > st.qty) { showToast('จำนวนไม่ถูกต้อง', 'error'); return; }
+  const person = prompt('ชื่อผู้เบิก:') || '';
+  const storeObj = getStoreByCode(store);
+  const now = new Date().toISOString();
+
+  const items = DATA.containers[store][c][p].items;
+  const idx = items.findIndex(x => x.item === itemNo);
+  const newItems = items.slice();
+  newItems[idx] = Object.assign({}, newItems[idx], { qty: newItems[idx].qty - qty });
+
+  const logEntry = {
+    ts: now, store, storeName: storeObj ? storeObj.name : store, container: c, pallet: p, type: 'OUT',
+    item: itemNo, div: st.div, desc: st.desc, qty, price: st.price,
+    exp: st.exp || '', person, user: currentUser.username
+  };
+
+  if (fbReady) {
+    const updates = {};
+    updates[`containers/${store}/${c}/${p}/items`] = newItems;
+    fbDb.ref().update(updates).then(() => fbDb.ref('logs').push(logEntry));
+  } else {
+    DATA.containers[store][c][p].items = newItems;
+    DATA.logs.push(Object.assign({ _key: genLocalKey() }, logEntry));
+    cacheLocally();
+    renderPalletTable(store, c, p);
+    renderDashboard();
+    renderLogTable();
+  }
+}
+
+// ════════════════════════════════════════════════════════
+//  DASHBOARD
+// ════════════════════════════════════════════════════════
+function onDashAreaFilterChange() {
+  const areaId = document.getElementById('dashAreaFilter').value;
+  const storeSel = document.getElementById('dashStoreFilter');
+  const visible = (areaId ? getStoresInArea(areaId) : getVisibleStores()).slice().sort((a, b) => a.code.localeCompare(b.code));
+  storeSel.innerHTML = '<option value="">— ทุกสาขา —</option>';
+  visible.forEach(s => storeSel.add(new Option(s.code + ' — ' + s.name, s.code)));
+  renderDashboard();
+}
+
+function getDashScopeStores() {
+  const role = currentUser.role;
+  if (role === 'store') return [currentUser.storeCode];
+
+  const storeFilter = document.getElementById('dashStoreFilter') ? document.getElementById('dashStoreFilter').value : '';
+  if (storeFilter) return [storeFilter];
+
+  if (role === 'area') return getStoresInArea(currentUser.areaId).map(s => s.code);
+
+  const areaFilter = document.getElementById('dashAreaFilter') ? document.getElementById('dashAreaFilter').value : '';
+  if (areaFilter) return getStoresInArea(areaFilter).map(s => s.code);
+
+  return null; // null = all stores (admin, no filter)
+}
+
+// ════════════════════════════════════════════════════════
+//  MOVEMENT LINE CHART — มูลค่า IN/OUT รายวัน ตามช่วงวันที่เลือก (Default: เดือนปัจจุบัน)
+// ════════════════════════════════════════════════════════
+function toDateInputValue(d) {
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
+function resetMovementToCurrentMonth() {
+  const now = new Date();
+  const first = new Date(now.getFullYear(), now.getMonth(), 1);
+  const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+  const fromEl = document.getElementById('movFrom');
+  const toEl = document.getElementById('movTo');
+  if (fromEl) fromEl.value = toDateInputValue(first);
+  if (toEl) toEl.value = toDateInputValue(last);
+  renderMovementChart();
+}
+
+function onMovementDateChange() {
+  const fromEl = document.getElementById('movFrom');
+  const toEl = document.getElementById('movTo');
+  // guard: from must not be after to
+  if (fromEl.value && toEl.value && fromEl.value > toEl.value) {
+    toEl.value = fromEl.value;
+  }
+  renderMovementChart();
+}
+
+function renderMovementChart() {
+  const wrap = document.getElementById('movementChartWrap');
+  if (!wrap || !currentUser) return;
+
+  const fromEl = document.getElementById('movFrom');
+  const toEl = document.getElementById('movTo');
+  if (!fromEl.value || !toEl.value) return;
+
+  const fromDate = new Date(fromEl.value + 'T00:00:00');
+  const toDate = new Date(toEl.value + 'T23:59:59');
+  const scopeStores = getDashScopeStores(); // null = all (admin no filter)
+
+  // Build day buckets
+  const days = [];
+  const cursor = new Date(fromDate);
+  while (cursor <= toDate) {
+    days.push(toDateInputValue(cursor));
+    cursor.setDate(cursor.getDate() + 1);
+  }
+  // Cap rendering to a reasonable number of points for readability; sample if too wide
+  const MAX_POINTS = 62;
+  let dayKeys = days;
+  if (days.length > MAX_POINTS) {
+    const step = Math.ceil(days.length / MAX_POINTS);
+    dayKeys = days.filter((_, i) => i % step === 0 || i === days.length - 1);
+  }
+
+  const inMap = {}, outMap = {};
+  days.forEach(d => { inMap[d] = 0; outMap[d] = 0; });
+
+  (DATA.logs || []).forEach(l => {
+    if (scopeStores && !scopeStores.includes(l.store)) return;
+    if (!l.ts) return;
+    const d = new Date(l.ts);
+    if (isNaN(d.getTime())) return;
+    const key = toDateInputValue(d);
+    if (!(key in inMap)) return; // outside selected range
+    const val = (l.price || 0) * (l.qty || 0);
+    if (l.type === 'IN') inMap[key] += val;
+    else if (l.type === 'OUT') outMap[key] += val;
+  });
+
+  const totalIn = Object.values(inMap).reduce((s, v) => s + v, 0);
+  const totalOut = Object.values(outMap).reduce((s, v) => s + v, 0);
+  const netChange = totalIn - totalOut;
+
+  const summaryHtml = `
+    <div class="mov-summary">
+      <div class="mov-summary-item in">มูลค่านำเข้ารวม<strong>+฿${totalIn.toLocaleString()}</strong></div>
+      <div class="mov-summary-item out">มูลค่าเบิกออกรวม<strong>-฿${totalOut.toLocaleString()}</strong></div>
+      <div class="mov-summary-item">มูลค่าสุทธิ<strong style="color:${netChange >= 0 ? 'var(--green)' : 'var(--red)'}">${netChange >= 0 ? '+' : ''}฿${netChange.toLocaleString()}</strong></div>
+    </div>
+    <div class="mov-legend">
+      <div class="mov-legend-item"><span class="mov-legend-dot in"></span> นำเข้า (IN)</div>
+      <div class="mov-legend-item"><span class="mov-legend-dot out"></span> เบิกออก (OUT)</div>
+    </div>`;
+
+  if (days.length === 0 || (totalIn === 0 && totalOut === 0)) {
+    wrap.innerHTML = summaryHtml + '<div class="empty-state" style="font-size:12px">ไม่มีข้อมูลการเคลื่อนไหวในช่วงวันที่ที่เลือก</div>';
+    return;
+  }
+
+  wrap.innerHTML = summaryHtml + buildMovementSvg(dayKeys, inMap, outMap);
+}
+
+function buildMovementSvg(dayKeys, inMap, outMap) {
+  const W = Math.max(700, dayKeys.length * 46);
+  const H = 260;
+  const padL = 56, padR = 16, padT = 16, padB = 36;
+  const plotW = W - padL - padR;
+  const plotH = H - padT - padB;
+
+  const allVals = dayKeys.flatMap(d => [inMap[d] || 0, outMap[d] || 0]);
+  let maxVal = Math.max(...allVals, 1);
+  // round maxVal up to a "nice" number for grid lines
+  const magnitude = Math.pow(10, Math.floor(Math.log10(maxVal)));
+  maxVal = Math.ceil(maxVal / magnitude) * magnitude;
+  if (maxVal === 0) maxVal = 1;
+
+  const xStep = dayKeys.length > 1 ? plotW / (dayKeys.length - 1) : 0;
+  const xAt = i => padL + (dayKeys.length > 1 ? i * xStep : plotW / 2);
+  const yAt = v => padT + plotH - (v / maxVal) * plotH;
+
+  // grid lines (4 horizontal bands)
+  const gridCount = 4;
+  let gridSvg = '';
+  for (let g = 0; g <= gridCount; g++) {
+    const v = (maxVal / gridCount) * g;
+    const y = yAt(v);
+    gridSvg += `<line class="mov-grid-line" x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}"/>`;
+    gridSvg += `<text class="mov-axis-label" x="${padL - 8}" y="${y + 3}" text-anchor="end">฿${Math.round(v / 1000)}K</text>`;
+  }
+
+  // x-axis labels — thin out if many points
+  const labelEvery = dayKeys.length > 20 ? Math.ceil(dayKeys.length / 12) : (dayKeys.length > 10 ? 2 : 1);
+  let xLabelsSvg = '';
+  dayKeys.forEach((d, i) => {
+    if (i % labelEvery !== 0 && i !== dayKeys.length - 1) return;
+    const dt = new Date(d + 'T00:00:00');
+    const lbl = String(dt.getDate()).padStart(2, '0') + '/' + String(dt.getMonth() + 1).padStart(2, '0');
+    xLabelsSvg += `<text class="mov-axis-label" x="${xAt(i)}" y="${H - padB + 18}" text-anchor="middle">${lbl}</text>`;
+  });
+
+  function buildLine(map, color) {
+    const pts = dayKeys.map((d, i) => `${xAt(i)},${yAt(map[d] || 0)}`);
+    const linePath = 'M ' + pts.join(' L ');
+    const areaPath = `M ${xAt(0)},${yAt(0)} L ` + pts.join(' L ') + ` L ${xAt(dayKeys.length - 1)},${yAt(0)} Z`;
+    const dots = dayKeys.map((d, i) => {
+      const val = map[d] || 0;
+      const dt = new Date(d + 'T00:00:00');
+      const lbl = fmtDate(dt);
+      return `<circle class="mov-pt" cx="${xAt(i)}" cy="${yAt(val)}" r="3.2" fill="${color}" stroke="white" stroke-width="1.5"><title>${lbl}: ฿${val.toLocaleString()}</title></circle>`;
+    }).join('');
+    return { linePath, areaPath, dots };
+  }
+
+  const inLine = buildLine(inMap, 'var(--green)');
+  const outLine = buildLine(outMap, 'var(--red)');
+
+  return `
+    <div class="mov-svg-wrap">
+      <svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="width:100%;height:auto">
+        <defs>
+          <linearGradient id="movGradIn" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--green)" stop-opacity="0.18"/>
+            <stop offset="100%" stop-color="var(--green)" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="movGradOut" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="var(--red)" stop-opacity="0.14"/>
+            <stop offset="100%" stop-color="var(--red)" stop-opacity="0"/>
+          </linearGradient>
+        </defs>
+        ${gridSvg}
+        ${xLabelsSvg}
+        <path d="${inLine.areaPath}" fill="url(#movGradIn)" stroke="none"/>
+        <path d="${outLine.areaPath}" fill="url(#movGradOut)" stroke="none"/>
+        <path d="${outLine.linePath}" fill="none" stroke="var(--red)" stroke-width="2"/>
+        <path d="${inLine.linePath}" fill="none" stroke="var(--green)" stroke-width="2"/>
+        ${outLine.dots}
+        ${inLine.dots}
+      </svg>
+    </div>`;
+}
+
+function renderDashboard() {
+  if (!currentUser) return;
+  const scopeStores = getDashScopeStores(); // null = all
+  let totalValue = 0, totalItems = 0, totalContainersUsed = 0;
+  const deptMap = {}, classMap = {}, containerMap = {}, storeMap = {};
+
+  Object.entries(DATA.containers || {}).forEach(([storeCode, containers]) => {
+    if (scopeStores && !scopeStores.includes(storeCode)) return;
+    let storeVal = 0;
+    Object.entries(containers || {}).forEach(([c, pallets]) => {
+      let cVal = 0, hasItems = false;
+      Object.values(pallets || {}).forEach(pal => {
+        (pal.items || []).forEach(it => {
+          if (it.qty <= 0) return;
+          const val = it.price * it.qty;
+          totalValue += val; totalItems++;
+          hasItems = true; cVal += val; storeVal += val;
+          deptMap[it.dept] = (deptMap[it.dept] || 0) + val;
+          classMap[it.cls] = (classMap[it.cls] || 0) + val;
+        });
+      });
+      if (hasItems) { totalContainersUsed++; containerMap[c] = (containerMap[c] || 0) + cVal; }
+    });
+    if (storeVal > 0) {
+      const s = getStoreByCode(storeCode);
+      storeMap[(s ? s.name : storeCode) + ' (' + storeCode + ')'] = storeVal;
+    }
+  });
+
+  const totalLogs = (DATA.logs || []).filter(l => !scopeStores || scopeStores.includes(l.store)).length;
+
+  const cards = [
+    { label: 'มูลค่ารวมทั้งหมด', val: '฿' + totalValue.toLocaleString(), sub: scopeStores ? `${scopeStores.length} สาขาที่เลือก` : 'ทุกสาขารวมกัน', color: '' },
+    { label: 'Container ที่ใช้งาน', val: totalContainersUsed + ' / 30', sub: 'ตู้ที่มีสินค้า', color: 'blue' },
+    { label: 'SKU ทั้งหมด', val: totalItems.toLocaleString(), sub: 'รายการสินค้าทั้งหมด', color: 'green' },
+    { label: 'Log การเคลื่อนไหว', val: totalLogs.toLocaleString(), sub: 'ทุกรายการ IN/OUT', color: 'orange' },
+  ];
+  document.getElementById('summaryCards').innerHTML = cards.map(c =>
+    `<div class="stat-card ${c.color}">
+      <div class="stat-label">${c.label}</div>
+      <div class="stat-val">${c.val}</div>
+      <div class="stat-sub">${c.sub}</div>
+    </div>`).join('');
+
+  renderBarChart('chartDept', deptMap, 'Dept ', '฿');
+  renderBarChart('chartClass', classMap, 'Class ', '฿');
+  renderBarChart('chartContainer', containerMap, 'C-', '฿');
+  if (document.getElementById('chartStoreCard').style.display !== 'none') {
+    renderBarChart('chartStore', storeMap, '', '฿');
+  }
+  renderMovementChart();
+}
+
+function renderBarChart(elId, map, prefix, unit) {
+  const el = document.getElementById(elId);
+  const entries = Object.entries(map).sort((a, b) => b[1] - a[1]).slice(0, 15);
+  if (entries.length === 0) { el.innerHTML = '<div class="empty-state" style="font-size:12px">ไม่มีข้อมูล</div>'; return; }
+  const max = entries[0][1];
+  const groupTotal = Object.values(map).reduce((s, v) => s + v, 0); // 100% reference = sum of this group
+  el.innerHTML = entries.map(([k, v], i) => {
+    const widthPct = max > 0 ? (v / max) * 100 : 0;
+    const sharePct = groupTotal > 0 ? (v / groupTotal) * 100 : 0;
+    const colors = ['', 'green', 'blue', '', 'green', 'blue'];
+    return `<div class="bar-row">
+      <div class="bar-label" title="${prefix}${k}">${prefix}${k}</div>
+      <div class="bar-track"><div class="bar-fill ${colors[i % 3]}" style="width:${widthPct}%"></div></div>
+      <div class="bar-val">${unit}${Math.round(v / 1000)}K <span class="bar-pct">(${sharePct.toFixed(1)}%)</span></div>
+    </div>`;
+  }).join('');
+}
+
+// ════════════════════════════════════════════════════════
+//  NEW ITEM  (เพิ่มสินค้าใหม่ → product database กลาง ทุกสาขาเห็นทันที)
+// ════════════════════════════════════════════════════════
+function addNewProduct() {
+  const item = document.getElementById('niItem').value.trim();
+  const div = document.getElementById('niDiv').value.trim().toUpperCase();
+  const dept = document.getElementById('niDept').value.trim() || '1';
+  const cls = document.getElementById('niClass').value.trim() || '1';
+  const desc = document.getElementById('niDesc').value.trim();
+  const price = parseFloat(document.getElementById('niPrice').value);
+  const msgEl = document.getElementById('niMsg');
+
+  if (!item || !/^[0-9A-Za-z]+$/.test(item)) { msgEl.innerHTML = '<div class="warn-box">⚠️ กรุณาระบุ Item No ให้ถูกต้อง</div>'; return; }
+  if (!div) { msgEl.innerHTML = '<div class="warn-box">⚠️ กรุณาระบุ Division</div>'; return; }
+  if (!desc) { msgEl.innerHTML = '<div class="warn-box">⚠️ กรุณาระบุชื่อสินค้า</div>'; return; }
+  if (isNaN(price) || price < 0) { msgEl.innerHTML = '<div class="warn-box">⚠️ กรุณาระบุราคาขายให้ถูกต้อง</div>'; return; }
+  if (getProductDb()[item]) { msgEl.innerHTML = '<div class="warn-box">⚠️ Item No นี้มีอยู่แล้วในระบบ</div>'; return; }
+
+  const record = [div, dept, cls, desc, price, currentUser.username];
+
+  if (fbReady) {
+    fbDb.ref('products/' + item).set(record)
+      .then(() => {
+        msgEl.innerHTML = `<div class="info-box">✅ เพิ่มสินค้า "${desc}" สำเร็จ — ทุกสาขาจะเห็นรายการนี้ทันที</div>`;
+        showToast('✅ เพิ่มสินค้าใหม่สำเร็จ', 'success');
+        ['niItem', 'niDiv', 'niDept', 'niClass', 'niDesc', 'niPrice'].forEach(id => document.getElementById(id).value = '');
+      })
+      .catch(err => { msgEl.innerHTML = `<div class="warn-box">❌ เกิดข้อผิดพลาด: ${err.message}</div>`; });
+  } else {
+    PRODUCTS_LIVE = Object.assign({}, PRODUCTS_LIVE || PRODUCT_DB);
+    PRODUCTS_LIVE[item] = record;
+    msgEl.innerHTML = `<div class="info-box">✅ เพิ่มสินค้า "${desc}" สำเร็จ (โหมดออฟไลน์)</div>`;
+    showToast('✅ เพิ่มสินค้าใหม่สำเร็จ', 'success');
+    ['niItem', 'niDiv', 'niDept', 'niClass', 'niDesc', 'niPrice'].forEach(id => document.getElementById(id).value = '');
+    renderNewItemTable();
+  }
+}
+
+function renderNewItemTable() {
+  const tbody = document.getElementById('newItemTbl');
+  if (!tbody) return;
+  const db = getProductDb();
+  const extras = Object.keys(db).filter(k => db[k].length > 5).map(k => ({ item: k, v: db[k] }));
+  if (extras.length === 0) { tbody.innerHTML = `<tr><td colspan="7" class="empty-state">ยังไม่มีสินค้าที่เพิ่มใหม่</td></tr>`; return; }
+  tbody.innerHTML = extras.slice(-50).reverse().map(r => `
+    <tr>
+      <td class="mono">${r.item}</td>
+      <td><span class="pill pill-gray">${r.v[0]}</span></td>
+      <td>${r.v[1]}</td><td>${r.v[2]}</td>
+      <td>${r.v[3]}</td>
+      <td class="text-right mono">฿${Number(r.v[4]).toLocaleString()}</td>
+      <td style="font-size:12px">${r.v[5] || '-'}</td>
+    </tr>`).join('');
+}
+
+// ════════════════════════════════════════════════════════
+//  SEARCH
+// ════════════════════════════════════════════════════════
+function doSearch() {
+  const q = document.getElementById('searchInput').value.toLowerCase().trim();
+  const divF = document.getElementById('searchDiv').value;
+  const tbody = document.getElementById('searchResultTbl');
+  const infoEl = document.getElementById('searchInfo');
+
+  if (!q && !divF) { tbody.innerHTML = ''; infoEl.textContent = ''; return; }
+
+  const db = getProductDb();
+  const results = [];
+  const keys = Object.keys(db);
+  for (let i = 0; i < keys.length && results.length < 200; i++) {
+    const k = keys[i];
+    const v = db[k];
+    if (divF && v[0] !== divF) continue;
+    if (q && !k.startsWith(q) && !v[3].toLowerCase().includes(q)) continue;
+    results.push({ item: k, v });
+  }
+
+  tbody.innerHTML = results.map(r => `
+    <tr>
+      <td class="mono">${r.item}</td>
+      <td><span class="pill pill-gray">${r.v[0]}</span></td>
+      <td>${r.v[1]}</td><td>${r.v[2]}</td>
+      <td>${r.v[3]}</td>
+      <td class="text-right mono">฿${Number(r.v[4]).toLocaleString()}</td>
+    </tr>`).join('');
+  infoEl.textContent = `แสดง ${results.length} รายการ${results.length >= 200 ? ' (จำกัดที่ 200)' : ''}`;
+}
+
+// ════════════════════════════════════════════════════════
+//  PRINT — ออกเฉพาะกรอบที่เลือกเท่านั้น ผ่าน #printArea
+// ════════════════════════════════════════════════════════
+function getPrintScopeStore() {
+  if (currentUser.role === 'store') return currentUser.storeCode;
+  return document.getElementById('printStore').value;
+}
+
+function onPrintStoreChange() {
+  refreshPrintPreview();
+}
+
+function doPrint() {
+  const html = document.getElementById('printArea').innerHTML;
+  if (!html || !html.trim()) { showToast('ไม่มีข้อมูลให้พิมพ์', 'error'); return; }
+  window.print();
+}
+
+function refreshPrintPreview() {
+  const mode = document.getElementById('printMode').value;
+  document.getElementById('printContainerGroup').style.display = mode === 'container' ? 'flex' : 'none';
+  document.getElementById('printPalletGroup').style.display = mode === 'pallet' ? 'flex' : 'none';
+  document.getElementById('printPalletSelGroup').style.display = mode === 'pallet' ? 'flex' : 'none';
+
+  const preview = document.getElementById('printPreview');
+  const printArea = document.getElementById('printArea');
+  const store = getPrintScopeStore();
+
+  if (!store) {
+    preview.innerHTML = '<div class="card"><div class="card-body empty-state">กรุณาเลือกสาขาก่อน</div></div>';
+    printArea.innerHTML = '';
+    return;
+  }
+
+  let html = '';
+  if (mode === 'container') {
+    const selC = document.getElementById('printContainer').value;
+    const containers = selC ? [selC] : Array.from({ length: 30 }, (_, i) => String(i + 1)).filter(c => DATA.containers[store] && DATA.containers[store][c]);
+    html = containers.map(c => buildContainerReport(store, c)).join('<div style="page-break-after:always"></div>');
+    if (!html) html = '<div class="card"><div class="card-body empty-state">ไม่มีข้อมูล Container ในสาขานี้</div></div>';
+  } else {
+    const selC = document.getElementById('printContainerForPallet').value;
+    const selP = document.getElementById('printPalletSel').value;
+    if (!selC) { preview.innerHTML = '<div class="card"><div class="card-body empty-state">เลือก Container ก่อน</div></div>'; printArea.innerHTML = ''; return; }
+    const pallets = selP ? [selP] : Object.keys((DATA.containers[store] && DATA.containers[store][selC]) || {}).sort();
+    html = pallets.map(p => buildPalletReport(store, selC, p)).join('<div style="page-break-after:always"></div>');
+    if (!html) html = '<div class="card"><div class="card-body empty-state">ไม่มีข้อมูล Pallet ในสาขานี้</div></div>';
+  }
+  preview.innerHTML = html;
+  printArea.innerHTML = html;
+}
+
+function refreshPrintPalletSel() {
+  const store = getPrintScopeStore();
+  const c = document.getElementById('printContainerForPallet').value;
+  const sel = document.getElementById('printPalletSel');
+  sel.innerHTML = '<option value="">— ทั้งหมด —</option>';
+  if (c && store && DATA.containers[store] && DATA.containers[store][c]) {
+    Object.keys(DATA.containers[store][c]).sort().forEach(p => sel.add(new Option(p, p)));
+  }
+  refreshPrintPreview();
+}
+
+function buildContainerReport(store, c) {
+  const storeObj = getStoreByCode(store);
+  const storeName = storeObj ? `${storeObj.code} — ${storeObj.name}` : store;
+  const pallets = (DATA.containers[store] && DATA.containers[store][c]) || {};
+  const ts = fmtDate(new Date());
+  let allItems = [];
+  Object.entries(pallets).forEach(([p, pal]) => {
+    (pal.items || []).filter(x => x.qty > 0).forEach(it => allItems.push(Object.assign({}, it, { pallet: p })));
+  });
+  if (allItems.length === 0) return `<div class="card mb-12"><div class="card-body empty-state">Container ${c} ไม่มีสินค้า</div></div>`;
+  const total = allItems.reduce((s, it) => s + it.price * it.qty, 0);
+  const rows = allItems.map(it => `
+    <tr>
+      <td>${it.pallet}</td>
+      <td class="mono" style="font-size:11px">${it.item}</td>
+      <td>${it.div}</td><td>${it.dept}</td><td>${it.cls}</td>
+      <td style="font-size:11px">${it.desc}</td>
+      <td class="text-right mono">฿${it.price.toLocaleString()}</td>
+      <td class="text-right mono">${it.qty.toLocaleString()}</td>
+      <td class="text-right mono">฿${(it.price * it.qty).toLocaleString()}</td>
+      <td style="font-size:11px">${it.exp ? fmtDate(it.exp) : '-'}</td>
+      <td style="font-size:11px">${it.person || '-'}</td>
+    </tr>`).join('');
+  return `
+    <div class="card mb-12">
+      <div class="card-header">
+        <div>
+          <div class="card-title">สาขา: ${storeName} — รายงาน Container ${c}</div>
+          <div style="font-size:11px;color:var(--ink-60);margin-top:2px">พิมพ์เมื่อ: ${ts}</div>
+        </div>
+        <div style="margin-left:auto;text-align:right">
+          <div style="font-size:12px;color:var(--ink-60)">มูลค่ารวม</div>
+          <div style="font-size:18px;font-weight:700;color:var(--red)">฿${total.toLocaleString()}</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr>
+              <th>Pallet</th><th>Item No</th><th>Div</th><th>Dept</th><th>Class</th>
+              <th>Description</th><th class="text-right">Sell Pr</th>
+              <th class="text-right">QTY</th><th class="text-right">มูลค่า</th>
+              <th>EXP</th><th>ผู้บันทึก</th>
+            </tr></thead>
+            <tbody>${rows}</tbody>
+            <tfoot>
+              <tr style="background:#FFF8F8;font-weight:700">
+                <td colspan="7">รวมทั้งหมด</td>
+                <td class="text-right mono">${allItems.reduce((s, it) => s + it.qty, 0).toLocaleString()}</td>
+                <td class="text-right mono">฿${total.toLocaleString()}</td>
+                <td colspan="2"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>`;
+}
+
+function buildPalletReport(store, c, p) {
+  const storeObj = getStoreByCode(store);
+  const storeName = storeObj ? `${storeObj.code} — ${storeObj.name}` : store;
+  const pal = (DATA.containers[store] && DATA.containers[store][c] && DATA.containers[store][c][p]) ? DATA.containers[store][c][p] : { items: [] };
+  const items = (pal.items || []).filter(x => x.qty > 0);
+  const ts = fmtDate(new Date());
+  if (items.length === 0) return `<div class="card mb-12"><div class="card-body empty-state">Container ${c} / ${p} ไม่มีสินค้า</div></div>`;
+  const total = items.reduce((s, it) => s + it.price * it.qty, 0);
+  const rows = items.map(it => `
+    <tr>
+      <td class="mono" style="font-size:11px">${it.item}</td>
+      <td>${it.div}</td><td>${it.dept}</td><td>${it.cls}</td>
+      <td style="font-size:11px">${it.desc}</td>
+      <td class="text-right mono">฿${it.price.toLocaleString()}</td>
+      <td class="text-right mono">${it.qty.toLocaleString()}</td>
+      <td class="text-right mono">฿${(it.price * it.qty).toLocaleString()}</td>
+      <td style="font-size:11px">${it.exp ? fmtDate(it.exp) : '-'}</td>
+      <td style="font-size:11px">${it.person || '-'}</td>
+    </tr>`).join('');
+  return `
+    <div class="card mb-12">
+      <div class="card-header">
+        <div>
+          <div class="card-title">สาขา: ${storeName} — รายงาน Container ${c} / Pallet ${p}</div>
+          <div style="font-size:11px;color:var(--ink-60);margin-top:2px">พิมพ์เมื่อ: ${ts}</div>
+        </div>
+        <div style="margin-left:auto;text-align:right">
+          <div style="font-size:12px;color:var(--ink-60)">มูลค่ารวม</div>
+          <div style="font-size:18px;font-weight:700;color:var(--red)">฿${total.toLocaleString()}</div>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="tbl-wrap">
+          <table>
+            <thead><tr>
+              <th>Item No</th><th>Div</th><th>Dept</th><th>Class</th>
+              <th>Description</th><th class="text-right">Sell Pr</th>
+              <th class="text-right">QTY</th><th class="text-right">มูลค่า</th>
+              <th>EXP</th><th>ผู้บันทึก</th>
+            </tr></thead>
+            <tbody>${rows}</tbody>
+            <tfoot>
+              <tr style="background:#FFF8F8;font-weight:700">
+                <td colspan="6">รวมทั้งหมด</td>
+                <td class="text-right mono">${items.reduce((s, it) => s + it.qty, 0).toLocaleString()}</td>
+                <td class="text-right mono">฿${total.toLocaleString()}</td>
+                <td colspan="2"></td>
+              </tr>
+            </tfoot>
+          </table>
+        </div>
+      </div>
+    </div>`;
+}
+
+// ════════════════════════════════════════════════════════
+//  LOG TABLE
+// ════════════════════════════════════════════════════════
+function getLogScopeStores() {
+  const role = currentUser.role;
+  if (role === 'store') return [currentUser.storeCode];
+  const storeFilter = document.getElementById('logFilterStore') ? document.getElementById('logFilterStore').value : '';
+  if (storeFilter) return [storeFilter];
+  if (role === 'area') return getStoresInArea(currentUser.areaId).map(s => s.code);
+  return null; // admin, no filter = all
+}
+
+function renderLogTable() {
+  if (!currentUser) return;
+  const scopeStores = getLogScopeStores();
+  const c = document.getElementById('logFilterContainer').value;
+  const t = document.getElementById('logFilterType').value;
+  const q = document.getElementById('logSearch').value.toLowerCase();
+  const canEdit = currentUser.role === 'admin';
+  const showStoreCol = currentUser.role === 'admin' || currentUser.role === 'area';
+
+  let logs = (DATA.logs || []).slice().reverse();
+  if (scopeStores) logs = logs.filter(l => scopeStores.includes(l.store));
+  if (c) logs = logs.filter(l => l.container === c);
+  if (t) logs = logs.filter(l => l.type === t);
+  if (q) logs = logs.filter(l => (l.item || '').includes(q) || (l.desc || '').toLowerCase().includes(q));
+
+  const tbody = document.getElementById('logTbl');
+  if (logs.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="13" class="empty-state">ไม่พบรายการ</td></tr>`;
+    return;
+  }
+  tbody.innerHTML = logs.slice(0, 500).map(l => {
+    const ts = fmtDateTime(l.ts);
+    return `<tr>
+      <td style="font-size:11px;white-space:nowrap">${ts}</td>
+      ${showStoreCol ? `<td style="font-size:11px;white-space:nowrap">${l.storeName || l.store || '-'}</td>` : ''}
+      <td class="text-center"><span class="pill pill-blue">C-${l.container}</span></td>
+      <td class="text-center">${l.pallet}</td>
+      <td class="text-center"><span class="badge ${l.type === 'IN' ? 'badge-in' : 'badge-out'}">${l.type}</span></td>
+      <td class="mono" style="font-size:11px">${l.item}</td>
+      <td><span class="pill pill-gray">${l.div || ''}</span></td>
+      <td style="font-size:11px">${l.desc}</td>
+      <td class="text-right mono">${l.type === 'OUT' ? '-' : '+'}<strong>${l.qty.toLocaleString()}</strong></td>
+      <td class="text-right mono">฿${(l.price || 0).toLocaleString()}</td>
+      <td style="font-size:11px">${l.exp ? fmtDate(l.exp) : '-'}</td>
+      <td style="font-size:11px">${l.person || '-'}</td>
+      <td style="font-size:11px"><strong>${l.user}</strong></td>
+      <td class="no-print">${canEdit ? `<button class="btn btn-ghost btn-sm" onclick="openEditLog('${l._key}')">แก้ไข</button>` : ''}</td>
+    </tr>`;
+  }).join('');
+}
+
+// ════════════════════════════════════════════════════════
+//  ADMIN: EDIT / DELETE LOG ENTRY  (และย้อนปรับ stock ให้ตรงกัน)
+// ════════════════════════════════════════════════════════
+let editingLogKey = null;
+
+function openEditLog(key) {
+  if (currentUser.role !== 'admin') return;
+  const log = (DATA.logs || []).find(l => l._key === key);
+  if (!log) return;
+  editingLogKey = key;
+  document.getElementById('editLogBody').innerHTML = `
+    <div class="form-row" style="flex-direction:column;align-items:stretch;gap:10px">
+      <div class="form-group"><label>สาขา</label><input type="text" value="${log.storeName || log.store}" readonly></div>
+      <div class="form-group"><label>Container / Pallet</label><input type="text" value="${log.container} / ${log.pallet}" readonly></div>
+      <div class="form-group"><label>Item No / สินค้า</label><input type="text" value="${log.item} — ${log.desc}" readonly></div>
+      <div class="form-group"><label>ประเภท</label>
+        <select id="editLogType">
+          <option value="IN" ${log.type === 'IN' ? 'selected' : ''}>IN</option>
+          <option value="OUT" ${log.type === 'OUT' ? 'selected' : ''}>OUT</option>
+        </select>
+      </div>
+      <div class="form-group"><label>QTY</label><input type="number" id="editLogQty" value="${log.qty}" min="1"></div>
+      <div class="form-group"><label>วันหมดอายุ (EXP)</label><input type="date" id="editLogExp" value="${log.exp || ''}"></div>
+      <div class="form-group"><label>ผู้ดำเนินการ</label><input type="text" id="editLogPerson" value="${log.person || ''}"></div>
+    </div>`;
+  document.getElementById('editLogModal').style.display = 'flex';
+}
+
+function saveEditLog() {
+  const log = (DATA.logs || []).find(l => l._key === editingLogKey);
+  if (!log) return;
+  const newType = document.getElementById('editLogType').value;
+  const newQty = parseInt(document.getElementById('editLogQty').value);
+  const newExp = document.getElementById('editLogExp').value;
+  const newPerson = document.getElementById('editLogPerson').value.trim();
+  if (!newQty || newQty <= 0) { showToast('จำนวนไม่ถูกต้อง', 'error'); return; }
+
+  // ย้อนผลของ log เดิมออกจาก stock ก่อน แล้วค่อยใส่ผลของ log ใหม่
+  const path = `containers/${log.store}/${log.container}/${log.pallet}/items`;
+  const items = ((DATA.containers[log.store] || {})[log.container] || {})[log.pallet];
+  let arr = items ? items.items.slice() : [];
+  const idx = arr.findIndex(x => x.item === log.item);
+
+  const oldDelta = log.type === 'IN' ? log.qty : -log.qty;
+  const newDelta = newType === 'IN' ? newQty : -newQty;
+  const diff = newDelta - oldDelta;
+
+  if (idx >= 0) {
+    arr[idx] = Object.assign({}, arr[idx], { qty: arr[idx].qty + diff, exp: newExp || arr[idx].exp, person: newPerson || arr[idx].person });
+  }
+
+  const updatedLog = Object.assign({}, log, { type: newType, qty: newQty, exp: newExp, person: newPerson });
+  delete updatedLog._key;
+
+  if (fbReady) {
+    const updates = {};
+    updates[path] = arr;
+    updates['logs/' + editingLogKey] = updatedLog;
+    fbDb.ref().update(updates)
+      .then(() => { showToast('✅ แก้ไขรายการสำเร็จ', 'success'); closeModal('editLogModal'); })
+      .catch(err => showToast('เกิดข้อผิดพลาด: ' + err.message, 'error'));
+  } else {
+    if (items) items.items = arr;
+    const li = DATA.logs.findIndex(l => l._key === editingLogKey);
+    if (li >= 0) DATA.logs[li] = Object.assign({ _key: editingLogKey }, updatedLog);
+    cacheLocally();
+    showToast('✅ แก้ไขรายการสำเร็จ', 'success');
+    closeModal('editLogModal');
+    renderLogTable(); renderDashboard();
+  }
+}
+
+function confirmDeleteLog() {
+  const log = (DATA.logs || []).find(l => l._key === editingLogKey);
+  if (!log) return;
+  if (!confirm(`ยืนยันการลบรายการ "${log.desc}" (${log.type} ${log.qty}) นี้หรือไม่?\nระบบจะปรับ Stock คืนให้อัตโนมัติ`)) return;
+
+  const path = `containers/${log.store}/${log.container}/${log.pallet}/items`;
+  const items = ((DATA.containers[log.store] || {})[log.container] || {})[log.pallet];
+  let arr = items ? items.items.slice() : [];
+  const idx = arr.findIndex(x => x.item === log.item);
+  const oldDelta = log.type === 'IN' ? log.qty : -log.qty;
+  if (idx >= 0) {
+    arr[idx] = Object.assign({}, arr[idx], { qty: arr[idx].qty - oldDelta });
+  }
+
+  if (fbReady) {
+    const updates = {};
+    updates[path] = arr;
+    updates['logs/' + editingLogKey] = null;
+    fbDb.ref().update(updates)
+      .then(() => { showToast('🗑️ ลบรายการสำเร็จ', 'success'); closeModal('editLogModal'); })
+      .catch(err => showToast('เกิดข้อผิดพลาด: ' + err.message, 'error'));
+  } else {
+    if (items) items.items = arr;
+    DATA.logs = DATA.logs.filter(l => l._key !== editingLogKey);
+    cacheLocally();
+    showToast('🗑️ ลบรายการสำเร็จ', 'success');
+    closeModal('editLogModal');
+    renderLogTable(); renderDashboard();
+  }
+}
+
+// ════════════════════════════════════════════════════════
+//  ADMIN: USER MANAGEMENT
+// ════════════════════════════════════════════════════════
+function initApp_users() {
+  // populated lazily on tab switch via renderUserMgmtTable
+}
+
+function renderUserMgmtTable() {
+  if (!currentUser || currentUser.role !== 'admin') return;
+  const tbody = document.getElementById('userMgmtTbl');
+  const q = (document.getElementById('userMgmtSearch').value || '').toLowerCase();
+  const areaF = document.getElementById('userMgmtAreaFilter').value;
+  const roleF = document.getElementById('userMgmtRoleFilter').value;
+  const users = getEffectiveUsers();
+
+  let rows = Object.entries(users);
+  if (roleF) rows = rows.filter(([u, d]) => d.role === roleF);
+  if (areaF) rows = rows.filter(([u, d]) => d.areaId === areaF);
+  if (q) rows = rows.filter(([u, d]) => u.toLowerCase().includes(q) || (d.name || '').toLowerCase().includes(q));
+
+  rows.sort((a, b) => a[0].localeCompare(b[0]));
+
+  if (rows.length === 0) { tbody.innerHTML = `<tr><td colspan="6" class="empty-state">ไม่พบข้อมูล</td></tr>`; return; }
+
+  tbody.innerHTML = rows.slice(0, 300).map(([uname, d]) => {
+    const roleLabel = { admin: 'Admin', area: 'Area', store: 'Store' }[d.role] || d.role;
+    const roleClass = { admin: 'pill-purple', area: 'pill-blue', store: 'pill-green' }[d.role] || 'pill-gray';
+    return `<tr>
+      <td class="mono">${uname}</td>
+      <td><span class="pill ${roleClass}">${roleLabel}</span></td>
+      <td>${d.name || '-'}</td>
+      <td>${d.areaId || '-'}</td>
+      <td class="mono" style="font-size:12px">${'•'.repeat(Math.min((d.password || '').length, 10))}</td>
+      <td class="no-print"><button class="btn btn-ghost btn-sm" onclick="openEditUser('${uname}')">แก้ไข</button></td>
+    </tr>`;
+  }).join('');
+
+  if (rows.length > 300) showToast(`แสดง 300 จากทั้งหมด ${rows.length} รายการ — โปรดใช้ตัวกรองเพื่อค้นหาเฉพาะเจาะจง`, 'warn');
+}
+
+let editingUsername = null;
+function openEditUser(uname) {
+  const users = getEffectiveUsers();
+  const d = users[uname];
+  if (!d) return;
+  editingUsername = uname;
+  document.getElementById('editUserBody').innerHTML = `
+    <div class="form-row" style="flex-direction:column;align-items:stretch;gap:10px">
+      <div class="form-group"><label>Username</label><input type="text" value="${uname}" readonly></div>
+      <div class="form-group"><label>ชื่อ / สาขา</label><input type="text" id="editUserName" value="${d.name || ''}"></div>
+      <div class="form-group"><label>Password ใหม่</label><input type="text" id="editUserPass" value="${d.password || ''}"></div>
+    </div>`;
+  document.getElementById('editUserModal').style.display = 'flex';
+}
+
+function saveEditUser() {
+  const newName = document.getElementById('editUserName').value.trim();
+  const newPass = document.getElementById('editUserPass').value.trim();
+  if (!newPass) { showToast('กรุณาระบุ Password', 'error'); return; }
+
+  if (fbReady) {
+    fbDb.ref('userOverrides/' + editingUsername).set({ password: newPass, name: newName })
+      .then(() => { showToast('✅ บันทึกข้อมูลผู้ใช้สำเร็จ', 'success'); closeModal('editUserModal'); })
+      .catch(err => showToast('เกิดข้อผิดพลาด: ' + err.message, 'error'));
+  } else {
+    if (!USERS_LIVE) USERS_LIVE = Object.assign({}, USERS);
+    USERS_LIVE[editingUsername] = Object.assign({}, USERS_LIVE[editingUsername], { password: newPass, name: newName });
+    showToast('✅ บันทึกข้อมูลผู้ใช้สำเร็จ (โหมดออฟไลน์)', 'success');
+    closeModal('editUserModal');
+    renderUserMgmtTable();
+  }
+}
+
+// ════════════════════════════════════════════════════════
+//  UTILS
+// ════════════════════════════════════════════════════════
+function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+document.addEventListener('click', e => {
+  if (!e.target.closest('.autocomplete-wrap')) {
+    const acList = document.getElementById('acList');
+    if (acList) acList.classList.remove('open');
+  }
+});
+</script>
+</body>
+</html>
